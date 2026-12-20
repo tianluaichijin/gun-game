@@ -30,6 +30,23 @@
     .stat:last-child{border-right:0}
     .stat small{display:block;font-size:10.5px;letter-spacing:.02em;color:var(--muted);line-height:1.45}
     .statClick{cursor:pointer}
+    .econChart{width:100%;height:180px;display:block;margin:6px 0 2px;border-radius:10px;
+      background:linear-gradient(180deg,rgba(255,255,255,.035),rgba(255,255,255,.01));border:1px solid rgba(255,255,255,.07)}
+    .chartHead{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;margin-bottom:4px}
+    .chartK{font-size:11px;color:rgba(255,255,255,.45);letter-spacing:.4px}
+    .chartV{font-size:26px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums}
+    .chartV small{font-size:11px;font-weight:500;color:rgba(255,255,255,.45)}
+    .chartFoot{font-size:11.5px;color:rgba(255,255,255,.42);line-height:1.7;margin-top:2px}
+    .killList{display:flex;flex-direction:column;gap:5px;max-height:300px;overflow:auto}
+    .killRow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 10px;border-radius:8px;
+      background:rgba(255,255,255,.04);font-size:12.5px}
+    .killRow b{color:var(--violet);font-variant-numeric:tabular-nums}
+    .killRow.boss{background:rgba(255,211,107,.1)}
+    .killRow.boss b{color:var(--amber)}
+    .autoUpRow{display:flex;align-items:center;gap:8px;margin-top:10px;padding:7px 10px;border-radius:9px;
+      background:rgba(110,231,255,.06);border:1px solid rgba(110,231,255,.18);font-size:12px;color:#bfe9ff;cursor:pointer}
+    .autoUpRow input{width:15px;height:15px;accent-color:#6ee7ff;cursor:pointer}
+    .autoUpRow:hover{background:rgba(110,231,255,.11)}
     .statClick:hover{background:rgba(110,231,255,.13)}
     .statClick small::after{content:' ⓘ';font-size:8px;color:rgba(110,231,255,.6)}
     .statLine{display:flex;align-items:baseline;gap:5px}
@@ -631,6 +648,7 @@
    · 跳过动态环境粒子与路面流光、屏幕震动
    ═══════════════════════════════════════════════════════════ */
 let PERF_MODE=false;
+let ULTRA_PERF=false;   // 加强版性能优化：更狠的降采样 / 关粒子
 (function(){
   try{
     const proto=CanvasRenderingContext2D.prototype;
@@ -702,6 +720,7 @@ function applyMapGrid(){ const mp=currentMap(); GRID_W=mp.gridW||12; GRID_H=mp.g
 const GAME_BALANCE = {
   startingGold: 340,
   autoWaveDelay: 5,
+  waveForceNext: 60,          // 一波开始 60 秒后强制进入下一波（哪怕场上还有怪）
   defaultBase: { hp:560, maxHp:560, level:1, cooldown:0, damage:60, range:2.7, fireRate:0.75 },
   wave: {
     countBase:5, countGrowth:1.4, maxCount:52,
@@ -790,9 +809,10 @@ const BOSS_TYPES = [
   { id:'phantom',  name:'疾风幽魂', color:[80,230,190],  hpMul:0.55, speedMul:2.2,  armor:0.05, summonRate:3.2, minions:3, rageMinions:5, icon:'💨',
     desc:'血量最低但速度极快，稍不留神就会冲过防线直取基地。',
     counter:'冰塔是核心解法；在路径后半段补炮台，别只堆在入口。' },
-  { id:'warlord',  name:'虚空领主', color:[190,80,255],  hpMul:2.0,  speedMul:0.95, armor:0.22, summonRate:4.4, minions:3, rageMinions:5, icon:'👑', doubleReward:true,
-    desc:'属性均衡的双倍奖励 Boss，召唤频繁，适合用高爆发阵容应对。',
-    counter:'优先集火本体（点击 Boss 设为优先目标），别被召唤物分散火力。' },
+  { id:'warlord',  name:'虚空领主', color:[190,80,255],  hpMul:2.0,  speedMul:0.35, armor:0.22, summonRate:4.4, minions:3, rageMinions:5, icon:'👑', doubleReward:true,
+    lockEvery:15, lockDuration:8,
+    desc:'移动极慢（0.35 格/秒）的双倍奖励 Boss。登场即释放虚空禁锢，封锁一座炮台 8 秒，此后每 15 秒再封一次；封锁期间该炮台完全停火。',
+    counter:'被封锁的炮台头顶有紫色锁环与倒计时，火力会有 8 秒空窗——把关键火力分散摆放，别把输出全压在相邻几格。' },
   { id:'swarm',    name:'蜂群母舰', color:[255,160,60],  hpMul:0.7,  speedMul:0.85, armor:0.1,  summonRate:2.2, minions:5, rageMinions:8, icon:'🐝',
     desc:'本体较弱，但会持续放出大量虫群，非常考验范围清怪能力。',
     counter:'迫击炮 + 炮塔的爆炸覆盖，配合冰塔减速让虫群挤在一起。' },
@@ -880,13 +900,15 @@ const state = {
   hoverCell:null, mouse:{x:0,y:0,inside:false}, last:performance.now(), audioCtx:null,
   gameSpeed:1, sfxLast:{}, baseFlash:0, towersRev:0,
   codex:{ enemies:{}, bosses:{} },   // lifetime kill counts per species (persists across runs)
+  runKills:{},                        // 本局各物种击杀数（面板展示用，重开即清）
+  econ:{ t:0, lastGold:0, series:[] },// 近 60 秒金币 / 敌人曲线采样
   autoSave:true, autoSaveAvailable:true, lastAutoSave:0, resumePending:false, started:false,
   _uiCache:{gold:null,hp:null,skillPoints:null,wave:null,enemyCount:null,waveTag:null},
   board:{ x:0,y:0,w:0,h:0,cell:55 },
   camera:{ x:0,y:0,needsCam:false,vx:0,vy:0 },
   buildCell:null,     // [gx,gy] while the build wheel is open
   wheelPeek:null,     // 轮盘上正指着的炮种（用于 2×2 占位预览）
-  tunnels:[], tunnelRepairs:0, portals:[],
+  tunnels:[], tunnelRepairs:0, portals:[], lockBeams:[],
   miniMap:{ x:null,y:null,w:(window.innerWidth<=760?152:230),h:(window.innerWidth<=760?112:160) }, // x/y null = not yet placed (auto-position on first show)
   overlayMode:'none',
   activeMods: new Set(),
@@ -901,7 +923,7 @@ const state = {
    ═══════════════════════════════════════════════════════════ */
 const SETTINGS_KEY='starocean_td_settings_v2';
 const isCoarsePointer=()=>{ try{ return matchMedia('(pointer:coarse)').matches; }catch(_){ return innerWidth<=760; } };
-state.settings={ showFps:false, perf:isCoarsePointer() };
+state.settings={ showFps:false, perf:isCoarsePointer(), perfPlus:false };
 
 function loadSettings(){
   try{
@@ -910,6 +932,7 @@ function loadSettings(){
       const o=JSON.parse(raw)||{};
       if(typeof o.showFps==='boolean') state.settings.showFps=o.showFps;
       if(typeof o.perf==='boolean') state.settings.perf=o.perf;
+      if(typeof o.perfPlus==='boolean') state.settings.perfPlus=o.perfPlus;
       return;
     }
   }catch(_){}
@@ -919,8 +942,10 @@ function saveSettings(){
   try{ localStorage.setItem(SETTINGS_KEY,JSON.stringify(state.settings)); }catch(_){}
 }
 function applySettings(refit=true){
-  PERF_MODE=!!state.settings.perf;
+  ULTRA_PERF=!!state.settings.perfPlus;
+  PERF_MODE=!!state.settings.perf||ULTRA_PERF;      // 加强版包含普通性能优化
   document.body.classList.toggle('perfMode',PERF_MODE);
+  document.body.classList.toggle('ultraPerf',ULTRA_PERF);
   const badge=document.getElementById('fpsBadge');
   if(badge) badge.hidden=!state.settings.showFps;
   if(refit){ try{ fitBoard(); invalidateBackground(); renderStatic(); }catch(_){} }
@@ -993,7 +1018,29 @@ function pathPoints(route=0){
 function allRoutePointsPx(){
   return getRoutes().map((r,i)=>pathPoints(i));
 }
-function invalidatePathPixelCache(){ _pathPxCache.clear(); }
+let _routeDrawCache={ key:'', parts:[] };   // 汇流道路的截断几何缓存
+function invalidatePathPixelCache(){ _pathPxCache.clear(); _routeDrawCache.key=''; }
+
+/* ── 汇流地图：多条路线共用尾段 ──
+   若整条路线都描一遍，共享的主干会被画两次（颜色变深、箭头打架）。
+   这里按顺序逐条“截断到第一个已被前一条覆盖的格子”，共享段只画一次。 */
+function routePartsForDraw(){
+  const b=state.board, mp=currentMap();
+  const key=mp.id+'|'+b.x+'|'+b.y+'|'+b.cell+'|'+GRID_W+'x'+GRID_H;
+  if(_routeDrawCache.key===key) return _routeDrawCache.parts;
+  const seen=new Set(); const parts=[];
+  for(const cells of mapRoutesOf(mp)){
+    let cut=cells.length;
+    for(let i=1;i<cells.length;i++){
+      if(seen.has(cells[i][0]+','+cells[i][1])){ cut=i+1; break; }
+    }
+    const part=cells.slice(0,cut);
+    for(const [x,y] of cells) seen.add(x+','+y);
+    parts.push(part.map(([x,y])=>({x:b.x+(x+.5)*b.cell,y:b.y+(y+.5)*b.cell})));
+  }
+  _routeDrawCache={key,parts};
+  return parts;
+}
 
 let _pathSetCache={ id:'', set:null };
 function pathSet(){
@@ -1340,8 +1387,38 @@ function makeEnemy(wave, boss=false, pathIndex=0, bossType=null, typeId=null, ro
   }
   Object.assign(e,{ d:0, route:rd, slow:1, slowTimer:0, alive:true, ox:0, oy:0, hitFlash:0, progress:0, inTunnel:false, inTunnelT:0 });
   if(e.typeId==='digger'){ e.invincible=true; e.icon='⛏️'; }
+  if(e.boss&&e.bossType==='warlord'){ e.lockCd=.8; }   // 登场 0.8 秒后放第一次
   syncEnemyPosition(e);
   return e;
+}
+
+/* ── 虚空领主的「虚空禁锢」──
+   登场即封一座炮台，此后每 15 秒再封一次；被封锁的炮台 8 秒内完全停火。 */
+const LOCK_SKILL_DURATION=8;
+function castWarlordLock(boss){
+  const pool=state.towers.filter(t=>!(t.disabledFor>0));
+  if(!pool.length) return 3;                     // 场上没塔：3 秒后再试
+  const def=BOSS_TYPES.find(b=>b.id===boss.bossType)||{};
+  let best=null,bestScore=-Infinity,bestC=null;
+  for(const t of pool){
+    const c=towerCenterPx(t);
+    const d=Math.hypot(c.x-boss.x,c.y-boss.y)/Math.max(1,state.board.cell);
+    const st=effectiveStats(t);
+    const dps=(st&&st.damage?st.damage:10)/Math.max(.2,(st&&st.cooldown)?st.cooldown:1);
+    // 离它越近、输出越高的塔越优先——玩家能明显感到火力被掐掉一块
+    const score=dps*(1+Math.max(0,3-Math.abs(d-2.5))*.08);
+    if(score>bestScore){ bestScore=score; best=t; bestC=c; }
+  }
+  if(!best) return 3;
+  best.disabledFor=LOCK_SKILL_DURATION;
+  best.disabledAt=state.time;
+  if(!state.lockBeams) state.lockBeams=[];
+  state.lockBeams.push({x1:boss.x,y1:boss.y,x2:bestC.x,y2:bestC.y,life:.8,maxLife:.8,seed:Math.random()*6.283});
+  createParticles(bestC.x,bestC.y,22,'#c084fc',1.05);
+  floatingText(bestC.x,bestC.y-state.board.cell*.55,'封锁 8s','#d8b4fe',true);
+  sfx('portal');
+  setMsg(`👑 虚空领主封锁了「${TOWER_TYPES[best.type]?TOWER_TYPES[best.type].name:'炮台'}」${LOCK_SKILL_DURATION} 秒，该炮台暂时无法开火！`);
+  return def.lockEvery||15;
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -1460,7 +1537,8 @@ function syncAllEnemyPositions(){ for(const e of state.enemies) if(e.alive) sync
 
 const MAX_PARTICLES=300;
 function createParticles(x,y,count,color,power=1){
-  if(PERF_MODE) count=Math.max(1,Math.floor(count*.32));
+  if(ULTRA_PERF) count=Math.max(1,Math.floor(count*.12));
+  else if(PERF_MODE) count=Math.max(1,Math.floor(count*.32));
   if(state.particles.length>MAX_PARTICLES) count=Math.max(0,Math.floor(count*.3));
   for(let i=0;i<count;i++){
     const a=Math.PI*2*i/count+Math.random()*.4;
@@ -1520,42 +1598,59 @@ function generateRandomMap(){
     }
     return out;
   };
-  const used=new Set();
-  const ok=(cells)=>{
-    // 除最后 3 格（汇入基地的收束段）外，不与其他路线重叠
-    for(let i=0;i<cells.length-3;i++){
-      if(used.has(cells[i][0]+','+cells[i][1])) return false;
+  /* ── 汇流结构：一条公共主干（真·后半程合并）+ 1~3 条支路 ──
+     支路在主干中段的某一格汇入，之后所有敌人共用主干冲向基地。
+     主干的格子先登记为“已占用”，支路只能接到汇入点上。 */
+  const trunkX=clamp(W-7,3,W-5);
+  const trunk=cellsOf([[trunkX,baseY],[W-1,baseY]]);
+  const taken=new Set();
+  trunk.forEach(([x,y])=>taken.add(x+','+y));
+  const routes=[];
+  const addRoute=(unique,joinIdx)=>{
+    const route=unique.concat(trunk.slice(joinIdx));
+    if(route.length<6) return false;
+    const own=new Set();
+    for(const [x,y] of unique){
+      const k=x+','+y;
+      if(taken.has(k)||own.has(k)) return false;
+      own.add(k);
     }
+    for(const k of own) taken.add(k);
+    routes.push(route);
     return true;
   };
-  const routeCountWanted=Math.random()<.45?1:(Math.random()<.75?2:3);
-  const routes=[];
-  const gens=[
-    // 左路：横向切入 → 折向基地行 → 抵达基地
-    ()=>{ const y0=clamp(baseY+(Math.random()<.5?-1:1)*(2+Math.floor(Math.random()*2)),1,H-2);
-          const ax=clamp(3+Math.floor(Math.random()*(W-6)),2,W-4);
-          return cellsOf([[0,y0],[ax,y0],[ax,baseY],[W-1,baseY]]); },
-    // 上路：沿上方压进 → 走到基地前两行 → 收进基地
-    ()=>{ const x0=clamp(2+Math.floor(Math.random()*(W-5)),2,W-4);
-          const ry=clamp(baseY-2,1,H-2);
-          return cellsOf([[x0,0],[x0,ry],[Math.max(x0+2,W-3),ry],[Math.max(x0+2,W-3),baseY],[W-1,baseY]]); },
-    // 下路
-    ()=>{ const x0=clamp(2+Math.floor(Math.random()*(W-5)),2,W-4);
-          const ry=clamp(baseY+2,1,H-2);
-          return cellsOf([[x0,H-1],[x0,ry],[Math.max(x0+2,W-3),ry],[Math.max(x0+2,W-3),baseY],[W-1,baseY]]); }
-  ];
-  for(let r=0;r<routeCountWanted;r++){
-    for(let tries=0;tries<40;tries++){
-      const cells=gens[r]();
-      if(cells.length<8) continue;
-      if(cells[cells.length-1][0]!==baseCell[0]||cells[cells.length-1][1]!==baseCell[1]) continue;
-      if(!ok(cells)) continue;
-      cells.forEach(([x,y])=>used.add(x+','+y));
-      routes.push(cells);
-      break;
-    }
-  }
+  // 左路：横插进来 → 折到基地行 → 接到主干起点
+  const laneLeft=()=>{
+    const yA=clamp(baseY+(Math.random()<.5?-1:1)*(2+Math.floor(Math.random()*2)),1,H-2);
+    const xA=clamp(trunkX-1-Math.floor(Math.random()*3),1,Math.max(1,trunkX-2));
+    return cellsOf([[0,yA],[xA,yA],[xA,baseY],[trunkX-1,baseY]]);
+  };
+  // 上路：从顶边下来，在主干第 j 格汇入
+  const laneTop=(j)=>{
+    const jx=trunk[j][0];
+    const xB=clamp(1+Math.floor(Math.random()*(W-4)),1,Math.max(1,jx-1));
+    const row=clamp(baseY-1-Math.floor(Math.random()*2),1,Math.max(1,baseY-1));
+    return cellsOf([[xB,0],[xB,row],[jx,row],[jx,baseY]]).slice(0,-1);
+  };
+  // 下路：镜像
+  const laneBottom=(j)=>{
+    const jx=trunk[j][0];
+    const xB=clamp(1+Math.floor(Math.random()*(W-4)),1,Math.max(1,jx-1));
+    const row=clamp(baseY+1+Math.floor(Math.random()*2),baseY+1,Math.max(baseY+1,H-2));
+    return cellsOf([[xB,H-1],[xB,row],[jx,row],[jx,baseY]]).slice(0,-1);
+  };
+
+  const laneCount=Math.random()<.35?1:(Math.random()<.72?2:3);
+  const joinIdx=[0];
+  if(laneCount>=2) joinIdx.push(1+Math.floor(Math.random()*2));
+  if(laneCount>=3) joinIdx.push(clamp(joinIdx[1]+1+Math.floor(Math.random()*2),joinIdx[1]+1,trunk.length-2));
+
+  let guard=0;
+  while(routes.length<1&&guard++<80){ const c=laneLeft(); if(c.length>=5) addRoute(c,0); }
+  if(laneCount>=2){ guard=0; while(routes.length<2&&guard++<80){ const c=laneTop(joinIdx[1]); if(c.length>=4) addRoute(c,joinIdx[1]); } }
+  if(laneCount>=3){ guard=0; while(routes.length<3&&guard++<80){ const c=laneBottom(joinIdx[2]); if(c.length>=4) addRoute(c,joinIdx[2]); } }
   if(!routes.length) return null;
+  const merged=routes.length>1;
 
   const prefix=['碎星','迷雾','霜蚀','熔火','寂静','浮光','断轨','余烬'];
   const suffix=['前线','走廊','隘口','荒原','要冲','边陲','废港'];
@@ -1565,11 +1660,11 @@ function generateRandomMap(){
     id:'random_'+Date.now().toString(36)+'_'+seq,
     name:`${name} #${seq+1}`,
     bossName:`${biome.name}领主`,
-    desc:`随机地貌 · ${W}×${H} · ${routes.length} 条出生路线`,
+    desc:`随机地貌 · ${W}×${H} · ${routes.length} 条出生路线${merged?'（后段汇流）':''}`,
     theme:biome.theme, roadFill:biome.roadFill, roadEdge:biome.roadEdge,
     grassA:biome.grassA, grassB:biome.grassB,
     glow:biome.glow, accentColor:biome.accent, deco:biome.key,
-    gridW:W, gridH:H, hpMul:biome.hp+(routes.length-1)*.05, paths:routes
+    gridW:W, gridH:H, hpMul:biome.hp+(routes.length-1)*.05, paths:routes, merged
   };
   MAPS.push(map);
   _previewCache.clear();
@@ -1597,7 +1692,8 @@ function resetGame(stageId=state.stageId){
     shake:0,hoverCell:null,overlayMode:'none',priorityTargetId:null,
     camera:{x:0,y:0,needsCam:false,vx:0,vy:0},
     buildCell:null,
-    tunnels:[], tunnelRepairs:0,
+    tunnels:[], tunnelRepairs:0, lockBeams:[], waveElapsed:0,
+    runKills:{}, econ:{ t:0, lastGold:GAME_BALANCE.startingGold, series:[] },
     base:{...GAME_BALANCE.defaultBase},
     _uiCache:{gold:null,hp:null,skillPoints:null,wave:null,enemyCount:null,waveTag:null},
   });
@@ -2212,7 +2308,7 @@ function startWave(){
   state.wavePlan=plan;
   state.spawnQueue=plan.entries.map(e=>({...e}));
   state.waveTotal=plan.total; state.waveSpawned=0; state.waveKilled=0; state.waveLeaked=0;
-  state.spawnTimer=.35; state.waveState='spawning'; state.autoTimer=0;
+  state.spawnTimer=.35; state.waveState='spawning'; state.autoTimer=0; state.waveElapsed=0;
   const bossWave=!!plan.boss;
   setMsg(bossWave?`第${state.wave}波：${plan.boss.icon} ${plan.boss.name} 正在接近！`:
          `第${state.wave}波开始，共 ${plan.total} 个敌人。`);
@@ -2241,12 +2337,30 @@ function nextWaveDone(){
   state.waveState='ready'; state.spawnQueue=[]; state.spawnTimer=0; state.wavePlan=null;
   state.waveTotal=0; state.waveSpawned=0; state.waveKilled=0; state.waveLeaked=0;
   state.autoTimer=GAME_BALANCE.autoWaveDelay;   // 清波后固定 5 秒自动开下一波
+  state.waveElapsed=0;
   setMsg(`第${cleared}波清空！+${sp} 技能点 · +${gold} 金币 · ${GAME_BALANCE.autoWaveDelay}s 后自动开波`);
   showBanner(`第 ${cleared} 波 · 清空`,false);
   sfx('coin'); renderStatic();
   writeAutoSave();                       // wave boundaries are the safest snapshot
   saveToHistory(true,'run_'+state.runId);   // 每局一条可回看的历史存档
   callHook('onWaveClear',cleared);
+}
+
+/* 一波开打 60 秒后强行推进：不清波也给下一波，场上的怪继续走。
+   目的：避免玩家用“留一个怪不打”无限攒钱/刷技能点。 */
+function forceNextWave(){
+  const left=state.enemies.filter(e=>e.alive&&!e.burrowed).length;
+  const ended=state.wave;
+  state.wave=ended+1;
+  state.waveState='ready'; state.spawnQueue=[]; state.spawnTimer=0; state.wavePlan=null;
+  state.waveTotal=0; state.waveSpawned=0; state.waveKilled=0; state.waveLeaked=0;
+  state.waveElapsed=0;
+  setMsg(`⏱ ${GAME_BALANCE.waveForceNext} 秒到，第 ${ended} 波强制结束${left?`（场上仍有 ${left} 个敌人）`:''}，直接进入第 ${state.wave} 波。`);
+  showBanner(`⏱ 第 ${state.wave} 波 · 强行推进`,true);
+  sfx('wave');
+  startWave();
+  renderStatic();
+  scheduleAutoSave();
 }
 
 function triggerGameOver(){
@@ -2257,15 +2371,37 @@ function triggerGameOver(){
   sfx('boss'); renderStatic();
 }
 
+/* 一键升级开关（面板勾选后，一次点击把金币/技能点用到底） */
+let autoUpgradeTower=false, autoBuyTech=false;
+
+function buyTechOnce(id,silent=false){
+  const node=TECHS.find(n=>n.id===id); if(!node) return false;
+  const lv=state.skills[id]||0;
+  if(!node.req.every(r=>(state.skills[r]||0)>0)){ if(!silent) setMsg('先解锁上游科技。'); return false; }
+  const cost=skillCost(lv,node.base);
+  if(state.skillPoints<cost){ if(!silent) setMsg('技能点不足。'); return false; }
+  state.skillPoints-=cost; state.skills[id]=lv+1;
+  return true;
+}
+
 function buyTech(id){
   const node=TECHS.find(n=>n.id===id); if(!node)return;
+  if(autoBuyTech){
+    const from=state.skills[id]||0;
+    let n=0;
+    while(n<200&&buyTechOnce(id,true)) n++;
+    if(!n){ buyTechOnce(id,false); renderOverlay(); return; }
+    const to=state.skills[id]||0;
+    state._justBoughtTechId=id;
+    setMsg(`「${node.name}」Lv.${from} → Lv.${to}（连点 ${n} 级）· 技能点剩 ${state.skillPoints}`);
+    sfx('upgrade'); renderStatic(); renderOverlay();
+    scheduleAutoSave();
+    return;
+  }
+  if(!buyTechOnce(id,false)){ renderOverlay(); return; }
   const lv=state.skills[id]||0;
-  if(!node.req.every(r=>(state.skills[r]||0)>0)){ setMsg('先解锁上游科技。'); renderOverlay(); return; }
-  const cost=skillCost(lv,node.base);
-  if(state.skillPoints<cost){ setMsg('技能点不足。'); renderOverlay(); return; }
-  state.skillPoints-=cost; state.skills[id]=lv+1;
   state._justBoughtTechId=id;
-  setMsg(`「${node.name}」升到 Lv.${lv+1} · 需 ${skillCost(lv+1,node.base)} 点升下一级`);
+  setMsg(`「${node.name}」升到 Lv.${lv} · 需 ${skillCost(lv,node.base)} 点升下一级`);
   sfx('upgrade'); renderStatic(); renderOverlay();
   scheduleAutoSave();
 }
@@ -2304,13 +2440,13 @@ function mostAdvancedEnemy(){
 }
 
 function addProjectile(tower,target,stats){
-  const from=towerCenterPx(tower); const col=TOWER_TYPES[tower.type].color;
+  const from=towerCenterPx(tower); const tdef=TOWER_TYPES[tower.type]||TOWER_TYPES.cannon; const col=tdef.color||[120,220,255];
   state.projectiles.push({id:uid(),type:tower.type,x:from.x,y:from.y,tx:target.x,ty:target.y,
     speed:stats.projectileSpeed*state.board.cell,damage:stats.damage,slow:stats.slow,
     splashCells:stats.splashCells||0,pierce:stats.pierce||0,armorPen:stats.armorPen||0,
     critChance:stats.critChance||0,critMul:stats.critMul||1.8,goldMul:stats.goldMul||1,
     bossMul:stats.bossMul||1,color:col,ownerId:tower.id,trail:[],isBase:false,
-    teleport:!!TOWER_TYPES[tower.type]?.teleport});
+    teleport:!!tdef.teleport});
   tower.cooldown=stats.cooldown||1; tower.flash=.12;
   createParticles(from.x,from.y,6,`rgb(${col[0]} ${col[1]} ${col[2]})`,.5); sfxShot(tower.type);
 }
@@ -2501,6 +2637,7 @@ function killEnemy(enemy,opts={}){
   if(codexKey){
     const bucket=enemy.boss?state.codex.bosses:state.codex.enemies;
     bucket[codexKey]=(bucket[codexKey]||0)+1;
+    state.runKills[enemy.boss?('boss:'+codexKey):codexKey]=(state.runKills[enemy.boss?('boss:'+codexKey):codexKey]||0)+1;
   }
   callHook('onEnemyDie',enemy);
   const deathCol=enemy.boss?(enemy.bossColor||[255,211,107]):(opts.color||[255,140,120]);
@@ -2533,6 +2670,8 @@ function update(dt){
 
   // ── Spawning ──
   if(state.waveState==='spawning'){
+    state.waveElapsed=(state.waveElapsed||0)+dt;
+    if(state.waveElapsed>=GAME_BALANCE.waveForceNext){ forceNextWave(); if(state.gameOver)return; }
     state.spawnTimer-=dt;
     let guard=0;
     while(state.spawnTimer<=0&&state.spawnQueue.length>0&&guard++<50){
@@ -2556,6 +2695,15 @@ function update(dt){
   // ── Towers ──
   for(const t of state.towers){
     t.cooldown=Math.max(0,t.cooldown-dt); t.flash=Math.max(0,t.flash-dt);
+    if(t.disabledFor>0){
+      t.disabledFor=Math.max(0,t.disabledFor-dt);
+      if(t.disabledFor===0){
+        const c=towerCenterPx(t);
+        createParticles(c.x,c.y,14,'#a78bfa',.85);
+        floatingText(c.x,c.y-state.board.cell*.5,'恢复运转','#a7f3d0',false);
+      }
+      continue;                       // 被虚空封锁：不转向、不开火
+    }
     if(t.type==='superLaser'){
       if(t.laserBeam){ t.laserBeam.life-=dt; if(t.laserBeam.life<=0)t.laserBeam=null; }
       let target=null;
@@ -2659,6 +2807,10 @@ function update(dt){
     }
     if(enemy.boss){
       enemy.rage=enemy.hp/enemy.maxHp<.5;
+      if(enemy.bossType==='warlord'){
+        enemy.lockCd=(enemy.lockCd==null?.8:enemy.lockCd)-dt;
+        if(enemy.lockCd<=0) enemy.lockCd=castWarlordLock(enemy);
+      }
       enemy.summonTimer-=dt;
       // Don't let a boss parked next to the base flood it with summons.
       const crowd=enemy.d/erd.len>.86||state.enemies.reduce((n,e)=>n+(e.alive&&!e.boss?1:0),0)>=42;
@@ -2731,6 +2883,12 @@ function update(dt){
   state.projectiles.length=pw;
 
   // Portal VFX lifetime
+  if(state.lockBeams&&state.lockBeams.length){
+    let lbw=0;
+    for(const lb of state.lockBeams){ lb.life-=dt; if(lb.life>0) state.lockBeams[lbw++]=lb; }
+    state.lockBeams.length=lbw;
+  }
+
   if(state.portals&&state.portals.length){
     let pow=0;
     for(const po of state.portals){ po.life-=dt; if(po.life>0) state.portals[pow++]=po; }
@@ -2782,6 +2940,7 @@ const MAX_RENDER_PIXELS=3.2e6;   // 画布像素预算：超过就自动降采�
 function renderDPR(w,h){
   const d=window.devicePixelRatio||1;
   if(!w||!h) return Math.min(d,2);
+  if(ULTRA_PERF) return .85;                                 // 加强版：低于 1× 渲染，像素更少
   if(PERF_MODE) return Math.max(1,Math.min(d,1.15,Math.sqrt(2.2e6/(w*h))));
   return Math.max(1,Math.min(d,2,Math.sqrt(MAX_RENDER_PIXELS/(w*h))));
 }
@@ -2899,7 +3058,7 @@ let _miniMapAt=0;
 function drawMiniMap(){
   if(!state.camera.needsCam||miniMapEl.style.display==='none')return;
   const now=performance.now();
-  if(now-_miniMapAt<130) return;
+  if(now-_miniMapAt<(ULTRA_PERF?420:130)) return;      // 加强版：小地图只 2.4 次/秒
   _miniMapAt=now;
   const w=miniMapCanvas.width,h=miniMapCanvas.height;
   const b=state.board;
@@ -3663,7 +3822,7 @@ function drawBackground(c,w,h){
           c.lineTo(bx0+gi*cell*.05+(gi-1)*cell*.04,by0-cell*(.07+gi*.02)); c.stroke();
         }
       }
-      c.strokeStyle='rgba(255,255,255,.03)'; c.lineWidth=1;
+      c.strokeStyle='rgba(255,255,255,.014)'; c.lineWidth=1;   // 只留极淡的分格暗示，不要“方格纸”
       c.strokeRect(px+.5,py+.5,cell-1,cell-1);
     }
   }
@@ -3700,9 +3859,9 @@ function drawBackground(c,w,h){
   c.fillStyle=eg; c.fillRect(b.x,b.y,sh,b.h);
   c.restore();
 
-  // ── 道路：每条路线一条连续的圆角带子，多出生点地图会画出多条 ──
+  // ── 道路：每条路线一条连续的圆角带子；汇流段只画一次 ──
   const routePts=allRoutePointsPx();
-  for(const pts of routePts){
+  for(const pts of routePartsForDraw()){
     if(pts.length<2) continue;
     const path=()=>{ c.beginPath(); pts.forEach((p,k)=>k?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y)); };
     c.save();
@@ -4573,6 +4732,71 @@ function enemyFacing(e){
   if(!dx&&!dy) return 0;
   return Math.atan2(dy,dx)+Math.PI/2;   // 让「+y」对齐前进方向
 }
+/* ═══ 虚空禁锢：被封锁的炮台罩一层暗紫罩 + 旋转锁环 + 倒计时 ═══ */
+function drawTowerLock(t){
+  const cell=state.board.cell, c=towerCenterPx(t);
+  const big=TOWER_TYPES[t.type]&&TOWER_TYPES[t.type].size===2;
+  const R=cell*(big?.62:.42);
+  const now=performance.now()/1000;
+  const left=Math.max(0,t.disabledFor||0);
+  ctx.save();
+  ctx.translate(c.x,c.y);
+  const g=ctx.createRadialGradient(0,0,R*.15,0,0,R*1.3);
+  g.addColorStop(0,'rgba(76,29,149,.10)'); g.addColorStop(.6,'rgba(76,29,149,.34)'); g.addColorStop(1,'rgba(49,16,90,0)');
+  ctx.fillStyle=g; ctx.beginPath(); ctx.arc(0,0,R*1.3,0,Math.PI*2); ctx.fill();
+  if(!PERF_MODE){ ctx.shadowBlur=14; ctx.shadowColor='rgba(168,85,247,.85)'; }
+  ctx.strokeStyle='rgba(192,132,252,.9)'; ctx.lineWidth=Math.max(1.5,cell*.028);
+  ctx.setLineDash([R*.55,R*.36]); ctx.lineDashOffset=-now*R*1.1;
+  ctx.beginPath(); ctx.arc(0,0,R*1.06,0,Math.PI*2); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.strokeStyle='rgba(233,213,255,.72)'; ctx.lineWidth=Math.max(1.1,cell*.02);
+  for(let i=0;i<4;i++){ const a=now*.9+i*Math.PI/2; ctx.beginPath(); ctx.arc(0,0,R*1.24,a,a+.52); ctx.stroke(); }
+  ctx.shadowBlur=0;
+  // 锁芯
+  ctx.fillStyle='rgba(20,6,34,.9)';
+  ctx.beginPath(); ctx.arc(0,0,R*.44,0,Math.PI*2); ctx.fill();
+  ctx.strokeStyle='rgba(216,180,254,.85)'; ctx.lineWidth=1.3; ctx.stroke();
+  ctx.fillStyle='#e9d5ff';
+  ctx.font=`${Math.max(9,Math.round(R*.5))}px system-ui`; ctx.textAlign='center'; ctx.textBaseline='middle';
+  ctx.fillText('🔒',0,R*.02);
+  // 倒计时
+  ctx.font=`800 ${Math.max(9,Math.round(cell*.19))}px system-ui`;
+  ctx.fillStyle='#f3e8ff';
+  ctx.strokeStyle='rgba(10,4,20,.9)'; ctx.lineWidth=3;
+  ctx.strokeText(left.toFixed(1)+'s',0,-R*1.5);
+  ctx.fillText(left.toFixed(1)+'s',0,-R*1.5);
+  ctx.restore();
+}
+
+/* ═══ Boss → 炮台 的虚空锁链（0.8s 的紫色电弧） ═══ */
+function drawLockBeams(){
+  if(!state.lockBeams||!state.lockBeams.length) return;
+  const cell=state.board.cell, now=performance.now()/90;
+  for(const lb of state.lockBeams){
+    const k=Math.max(0,lb.life/lb.maxLife);
+    const a=Math.min(1,k*1.35);
+    ctx.save();
+    if(!PERF_MODE){ ctx.shadowBlur=16; ctx.shadowColor='rgba(168,85,247,.9)'; }
+    ctx.lineCap='round';
+    ctx.strokeStyle=`rgba(233,213,255,${a})`;
+    ctx.lineWidth=Math.max(1.4,cell*.045);
+    ctx.beginPath(); ctx.moveTo(lb.x1,lb.y1);
+    const seg=7;
+    for(let i=1;i<=seg;i++){
+      const u=i/seg;
+      const x=lb.x1+(lb.x2-lb.x1)*u, y=lb.y1+(lb.y2-lb.y1)*u;
+      let nx=-(lb.y2-lb.y1), ny=(lb.x2-lb.x1);
+      const len=Math.hypot(nx,ny)||1; nx/=len; ny/=len;
+      const off=Math.sin(u*10+now+lb.seed)*cell*.13*(1-Math.abs(u-.5)*2);
+      ctx.lineTo(x+nx*off,y+ny*off);
+    }
+    ctx.stroke();
+    ctx.strokeStyle=`rgba(126,34,206,${a*.75})`;
+    ctx.lineWidth=Math.max(1,cell*.018); ctx.stroke();
+    ctx.restore();
+  }
+}
+
 function drawEnemy(e,preview){
   const boss=!!e.boss; const r=e.radius||(boss?28:14);
   const col=boss?(e.bossColor||[255,209,107]):(e.color||[255,127,103]);
@@ -5142,7 +5366,7 @@ function drawPathFlow(){
   ctx.lineCap='butt'; ctx.lineJoin='round';
   ctx.setLineDash([cell*.34,cell*1.05]);
   ctx.lineDashOffset=-(t*cell*.9)%(cell*1.39);
-  for(const pts of allRoutePointsPx()){
+  for(const pts of routePartsForDraw()){
     if(pts.length<2)continue;
     ctx.beginPath(); pts.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y)); ctx.stroke();
   }
@@ -5252,6 +5476,8 @@ function render(){
     else if(ttype?.size===2) drawBigTower(t);
     else drawTower(t);
   }
+  for(const t of state.towers){ if(t.disabledFor>0) drawTowerLock(t); }
+  drawLockBeams();
   for(const e of state.enemies){
     if(!e.alive||e.inTunnel||e.burrowed) continue;
     if(e.x<-cullPad||e.y<-cullPad||e.x>cullW||e.y>cullH) continue;
@@ -5323,7 +5549,10 @@ function updateWavePanel(){
   if(bar) bar.style.width=`${(pct*100).toFixed(1)}%`;
   if(line){
     let text='';
-    if(state.waveState==='spawning') text=`已出战 ${state.waveSpawned}/${state.waveTotal} · 击杀 ${state.waveKilled} · 漏怪 ${state.waveLeaked}`;
+    if(state.waveState==='spawning'){
+      const forceLeft=Math.max(0,GAME_BALANCE.waveForceNext-(state.waveElapsed||0));
+      text=`已出战 ${state.waveSpawned}/${state.waveTotal} · 击杀 ${state.waveKilled} · 漏怪 ${state.waveLeaked} · ⏱ ${forceLeft.toFixed(0)}s 后强制下一波`;
+    }
     else if(state.waveState==='ready') text=`第 ${state.wave} 波 · ${Math.max(0,state.autoTimer).toFixed(1)}s 后自动开始（空格立即开始）`;
     if(line.textContent!==text) line.textContent=text;
   }
@@ -5457,7 +5686,8 @@ function updateTopStats(){
     const el=document.getElementById('statEnemyCount'); if(el)el.textContent=ec;
     const el2=document.getElementById('statRemain'); if(el2)el2.textContent=ec;
   }
-  const nextText=state.gameOver?'—':state.waveState==='ready'?`${Math.max(0,state.autoTimer).toFixed(1)}s`:state.waveState==='spawning'?'战斗中':'—';
+  const nextText=state.gameOver?'—':state.waveState==='ready'?`${Math.max(0,state.autoTimer).toFixed(1)}s`
+    :state.waveState==='spawning'?`⏱ ${Math.max(0,GAME_BALANCE.waveForceNext-(state.waveElapsed||0)).toFixed(0)}s`:'—';
   if(nextText!==c.nextText){
     c.nextText=nextText;
     const el=document.getElementById('statNext');
@@ -5513,7 +5743,9 @@ function fpsTick(now){
     }
   }
 }
-function loop(now){ const dt=Math.min((now-state.last)/1000,.033); state.last=now; update(dt*state.gameSpeed); stepCameraMomentum(dt); fpsTick(now); render(); requestAnimationFrame(loop); }
+function loop(now){ const dt=Math.min((now-state.last)/1000,.033); state.last=now;
+  update(dt*state.gameSpeed); econTick(dt); stepCameraMomentum(dt); fpsTick(now); render();
+  refreshChartOverlay(); requestAnimationFrame(loop); }
 
 /* ═══════════════════════════════════════════════════════════
    STATIC UI
@@ -5543,6 +5775,214 @@ function codexSummaryText(){
   return `已收录 ${eCount} 种小怪 · ${bCount} 种 Boss · 累计击杀 ${codexKillTotal().toLocaleString()}。`;
 }
 
+/* ═══════════════════════════════════════════════════════════
+   ECON —— 近 60 秒金币收入 / 剩余敌人采样与曲线
+   每秒一个采样点（真实时间，不受倍速影响），只保留最近 60 个。
+   ═══════════════════════════════════════════════════════════ */
+const ECON_WINDOW=60;
+function ensureEcon(){
+  if(!state.econ) state.econ={t:0,lastGold:state.gold,series:[]};
+  if(!Array.isArray(state.econ.series)) state.econ.series=[];
+  if(typeof state.econ.lastGold!=='number') state.econ.lastGold=state.gold;
+  if(!state.econ.series.length) state.econ.lastGold=state.gold;   // 首个采样点不把初始金币算成收入
+  return state.econ;
+}
+function econAliveCount(){
+  let n=0;
+  for(const e of state.enemies) if(e.alive&&!e.burrowed) n++;
+  return n;
+}
+function econTick(realDt){
+  const e=ensureEcon();
+  e.t+=realDt;
+  const sec=Math.floor(e.t);
+  if(sec<1) return;
+  e.t-=sec;
+  const d=state.gold-e.lastGold; e.lastGold=state.gold;
+  const perSec=Math.max(0,d)/sec;
+  const alive=econAliveCount();
+  for(let i=0;i<sec;i++) e.series.push({g:perSec,enemies:alive});
+  while(e.series.length>ECON_WINDOW) e.series.shift();
+}
+function econStats(kind){
+  const data=ensureEcon().series;
+  const key=kind==='gold'?'g':'enemies';
+  const vals=data.map(d=>d[key]);
+  const sum=vals.reduce((a,b)=>a+b,0);
+  return {
+    n:vals.length,
+    avg:vals.length?sum/vals.length:0,
+    now:vals.length?vals[vals.length-1]:0,
+    max:vals.length?Math.max(...vals):0,
+    total:sum,
+    data
+  };
+}
+
+function drawEconChart(cv,kind){
+  if(!cv) return;
+  const dpr=Math.min(2,window.devicePixelRatio||1);
+  const w=Math.max(220,cv.clientWidth||560), h=Math.max(120,cv.clientHeight||170);
+  if(cv.width!==Math.floor(w*dpr)||cv.height!==Math.floor(h*dpr)){
+    cv.width=Math.floor(w*dpr); cv.height=Math.floor(h*dpr);
+  }
+  const c=cv.getContext('2d');
+  c.setTransform(dpr,0,0,dpr,0,0);
+  c.clearRect(0,0,w,h);
+
+  const gold=kind==='gold';
+  const col=gold?'255,207,107':'201,166,255';
+  const line=gold?'#ffd36b':'#c9a6ff';
+  const st=econStats(kind);
+  const padL=42,padR=12,padT=14,padB=26;
+  const iw=w-padL-padR, ih=h-padT-padB;
+
+  // 纵轴刻度：整数敌人 / 整齐的金币节奏，固定 4 格
+  const rawMax=Math.max(gold?1:2, st.max);
+  let step;
+  if(gold){
+    const want=rawMax/4;
+    step=[.5,1,2,5,10,20,25,50,60,75,100,150,200,250,300,500,750,1000].find(v=>v>=want)||Math.ceil(want/500)*500;
+  }else{
+    step=Math.max(1,Math.ceil(rawMax/4));
+  }
+  const yMax=step*4;
+  const yOf=v=>padT+ih-Math.max(0,Math.min(1,v/yMax))*ih;
+
+  // 背景网格
+  c.strokeStyle='rgba(255,255,255,.07)'; c.lineWidth=1;
+  c.font='10px system-ui,sans-serif'; c.fillStyle='rgba(255,255,255,.35)'; c.textAlign='right';
+  c.textBaseline='middle';
+  for(let i=0;i<=4;i++){
+    const v=step*i, y=yOf(v);
+    c.beginPath(); c.moveTo(padL,y); c.lineTo(w-padR,y); c.stroke();
+    c.fillText(gold?(Number.isInteger(step)?String(v):v.toFixed(1)):String(v), padL-7, y);
+  }
+  c.textBaseline='alphabetic';
+  // 横轴时间标签
+  c.textAlign='left'; c.fillStyle='rgba(255,255,255,.32)';
+  c.fillText('60 秒前', padL, h-6);
+  c.textAlign='right'; c.fillText('现在', w-padR, h-6);
+
+  if(st.n<2){
+    c.textAlign='center'; c.fillStyle='rgba(255,255,255,.4)'; c.font='12px system-ui,sans-serif';
+    c.fillText('正在采集数据…（每秒一个点，约 1 分钟后曲线完整）', w/2, padT+ih/2);
+    return;
+  }
+
+  // 数据点（右侧对齐到当前时间）
+  const total=ECON_WINDOW;
+  const pts=st.data.map((d,i)=>{
+    const slot=total-st.n+i;                       // 0..59
+    const x=padL+iw*(slot/(total-1));
+    return {x, y:yOf(d[gold?'g':'enemies']), v:d[gold?'g':'enemies']};
+  });
+
+  // 面积
+  const grad=c.createLinearGradient(0,padT,0,padT+ih);
+  grad.addColorStop(0,`rgba(${col},.34)`);
+  grad.addColorStop(1,`rgba(${col},0)`);
+  c.beginPath(); c.moveTo(pts[0].x,padT+ih);
+  for(const p of pts) c.lineTo(p.x,p.y);
+  c.lineTo(pts[pts.length-1].x,padT+ih); c.closePath();
+  c.fillStyle=grad; c.fill();
+
+  // 折线
+  c.beginPath(); c.moveTo(pts[0].x,pts[0].y);
+  for(let i=1;i<pts.length;i++) c.lineTo(pts[i].x,pts[i].y);
+  c.strokeStyle=line; c.lineWidth=2; c.lineJoin='round'; c.stroke();
+
+  // 当前值高亮
+  const last=pts[pts.length-1];
+  c.beginPath(); c.arc(last.x,last.y,3.4,0,Math.PI*2);
+  c.fillStyle=line; c.fill();
+  c.beginPath(); c.arc(last.x,last.y,7,0,Math.PI*2);
+  c.strokeStyle=`rgba(${col},.35)`; c.lineWidth=1.5; c.stroke();
+}
+
+function chartOverlayHTML(kind){
+  const gold=kind==='gold';
+  const st=econStats(kind);
+  const now=gold?state.gold:st.now;
+  if(gold){
+    return `
+      <div class="overlayGrid">
+        <div class="bigCard">
+          <div class="chartHead">
+            <div><div class="chartK">当前金币</div><div class="chartV" id="cGold" style="color:var(--amber)">${Math.floor(now)}</div></div>
+            <div><div class="chartK">窗口平均</div><div class="chartV" id="cAvg" style="color:var(--amber);font-size:19px">+${st.avg.toFixed(1)}<small> 金/秒</small></div></div>
+            <div><div class="chartK">最近 1 秒</div><div class="chartV" id="cNow" style="color:var(--green);font-size:19px">+${st.now.toFixed(1)}<small> 金/秒</small></div></div>
+          </div>
+          <canvas id="econChart" class="econChart"></canvas>
+          <div class="chartFoot">横轴 = 最近 60 秒（每秒一个采样点，包含击杀奖励与清波奖励，不含花费）· 纵轴 = 每秒获得金币 · 已采集 <span id="cSample">${st.n}</span>/60 秒</div>
+        </div>
+        <div class="bigCard">
+          <h3 style="margin:0 0 9px">收入概览</h3>
+          <div class="grid2">
+            <div class="cardMini"><div class="k">窗口内总收入</div><div class="v" id="cTotal" style="color:var(--amber)">${Math.floor(st.total)}</div></div>
+            <div class="cardMini"><div class="k">峰值</div><div class="v"><span id="cPeak">${st.max.toFixed(1)}</span><span style="font-size:12px"> 金/秒</span></div></div>
+            <div class="cardMini"><div class="k">当前每波</div><div class="v" id="cWave" style="font-size:16px">第 ${state.wave} 波</div></div>
+            <div class="cardMini"><div class="k">场上敌人</div><div class="v" id="cEnemies">${econAliveCount()}</div></div>
+          </div>
+          <div class="chartFoot" style="margin-top:10px">小提示：金币主要来自击杀奖励和清波结算；提高「经济」类科技会让曲线整体抬高。</div>
+        </div>
+      </div>`;
+  }
+  const rows=Object.entries(state.runKills||{}).filter(([,n])=>n>0).sort((a,b)=>b[1]-a[1]).map(([key,n])=>{
+    const boss=key.startsWith('boss:');
+    const id=boss?key.slice(5):key;
+    const def=boss?BOSS_TYPES.find(b=>b.id===id):ENEMY_TYPES.find(t=>t.id===id);
+    const nm=def?def.name:id, ic=(def&&def.icon)||(boss?'👑':'▸');
+    return `<div class="killRow${boss?' boss':''}"><span>${ic} ${nm}</span><b>${n}</b></div>`;
+  }).join('');
+  const peak=st.max, avg=st.avg, cur=st.now;
+  return `
+    <div class="overlayGrid">
+      <div class="bigCard">
+        <div class="chartHead">
+          <div><div class="chartK">当前剩余敌人</div><div class="chartV" id="cCur" style="color:var(--violet)">${econAliveCount()}</div></div>
+          <div><div class="chartK">窗口平均</div><div class="chartV" id="cAvg" style="color:var(--violet);font-size:19px">${avg.toFixed(1)}</div></div>
+          <div><div class="chartK">峰值</div><div class="chartV" id="cPeak" style="color:var(--rose);font-size:19px">${peak}</div></div>
+        </div>
+        <canvas id="econChart" class="econChart"></canvas>
+        <div class="chartFoot">每秒一个采样点，只统计已出场且未被地道吞掉的敌人 · 已采集 <span id="cSample">${st.n}</span>/60 秒</div>
+      </div>
+      <div class="bigCard">
+        <h3 style="margin:0 0 9px">本局击杀 <span class="muted" style="font-size:12px;font-weight:400">共 ${Object.values(state.runKills||{}).reduce((a,b)=>a+b,0)} 只</span></h3>
+        <div class="killList">${rows||'<div class="muted" style="padding:14px 4px">本局还没击杀任何敌人。</div>'}</div>
+      </div>
+    </div>`;
+}
+
+let _chartRefreshAt=0;
+function refreshChartOverlay(force=false){
+  if(state.overlayMode!=='chart') return;
+  const now=performance.now();
+  if(!force&&now-_chartRefreshAt<500) return;
+  _chartRefreshAt=now;
+  const kind=state.chartKind||'gold';
+  const cv=document.getElementById('econChart');
+  if(cv) drawEconChart(cv,kind);
+  // 数值同步刷新（不重建 DOM，避免闪烁）
+  const st=econStats(kind);
+  const put=(id,txt)=>{ const el=document.getElementById(id); if(el) el.textContent=txt; };
+  if(kind==='gold'){
+    put('cGold',String(Math.floor(state.gold)));
+    const avgEl=document.getElementById('cAvg'); if(avgEl) avgEl.innerHTML=`+${st.avg.toFixed(1)}<small> 金/秒</small>`;
+    const nowEl=document.getElementById('cNow'); if(nowEl) nowEl.innerHTML=`+${st.now.toFixed(1)}<small> 金/秒</small>`;
+    put('cTotal',String(Math.floor(st.total)));
+    put('cPeak',st.max.toFixed(1));
+    put('cSample',String(st.n));
+    put('cWave',`第 ${state.wave} 波`);
+    put('cEnemies',String(econAliveCount()));
+  }else{
+    put('cCur',String(econAliveCount()));
+    put('cAvg',st.avg.toFixed(1));
+    put('cPeak',String(st.max));
+    put('cSample',String(st.n));
+  }
+}
+
 function renderWavePreview(){
   const el=document.getElementById('wavePreview'); if(!el)return;
   const plan=state.waveState==='ready'?previewWave(state.wave):(state.wavePlan||previewWave(state.wave));
@@ -5569,8 +6009,11 @@ function renderStatic(){
     ['剩余敌人',aliveCount,'var(--violet)','statRemain'],
     ['下一波',state.waveState==='ready'?`${Math.max(0,state.autoTimer).toFixed(1)}s`:'—','var(--muted)','statNext']
   ].map(([k,v,c,id])=>{
-    if(id==='statRemain'){   // 点这一格 = 打开怪物图鉴（击杀统计也挂在这里）
-      return `<div class="stat statClick" data-open-codex="1" title="点按查看怪物图鉴与击杀记录"><small>${k}</small><div class="statLine"><b id="${id}" style="color:${c}">${v}</b><em class="statSub" id="statKills">击杀 ${codexKillTotal()}</em></div></div>`;
+    if(id==='statRemain'){   // 点这一格 = 剩余敌人曲线 + 本局击杀明细
+      return `<div class="stat statClick" data-chart="enemy" title="点按查看剩余敌人曲线与本局击杀"><small>${k}</small><div class="statLine"><b id="${id}" style="color:${c}">${v}</b><em class="statSub" id="statKills">击杀 ${codexKillTotal()}</em></div></div>`;
+    }
+    if(id==='statGold'){     // 点这一格 = 金币收入曲线
+      return `<div class="stat statClick" data-chart="gold" title="点按查看近 60 秒金币收入曲线"><small>${k}</small><b id="${id}" style="color:${c}">${v}</b></div>`;
     }
     return `<div class="stat${id==='statNext'?' statNextCell':''}"><small>${k}</small><b id="${id}" style="color:${c}">${v}</b></div>`;
   }).join('');
@@ -5659,7 +6102,7 @@ function renderStatic(){
    ═══════════════════════════════════════════════════════════ */
 function renderOverlay(payload=null){
   const mode=state.overlayMode;
-  const titles={tech:'科技树',tower:'炮台升级',tunnel:'⛏ 地道封堵',saves:'🗂 历史存档',mods:'🧩 模组管理',base:'🏰 基地升级',codex:'📖 怪物图鉴',resume:'继续上次进度',towers:'🛡 炮台图鉴',maps:'🗺 选择地图',settings:'⚙ 设置'};
+  const titles={tech:'科技树',tower:'炮台升级',tunnel:'⛏ 地道封堵',saves:'🗂 历史存档',mods:'🧩 模组管理',base:'🏰 基地升级',codex:'📖 怪物图鉴',resume:'继续上次进度',towers:'🛡 炮台图鉴',maps:'🗺 选择地图',settings:'⚙ 设置',chart:'📈 实时曲线'};
   const tn=state.overlayMode==='tunnel'?(state.tunnels.find(x=>x.id===payload)||null):null;
   overlayTitle.textContent=titles[mode]||'信息';
   overlaySub.textContent=
@@ -5674,7 +6117,16 @@ function renderOverlay(payload=null){
     mode==='maps'?`共 ${MAPS.filter(m=>!m.__modId||state.activeMods.has(m.__modId)).length} 张战场 · 每张图路线与 Boss 不同`:
     mode==='resume'?'检测到本机自动存档':
     mode==='settings'?'帧率与性能 · 设置只影响本机显示，不改动存档':
+    mode==='chart'?((payload&&payload.kind==='enemy')?'剩余敌人走势 · 本局击杀统计':'金币收入走势 · 近 60 秒'):
     '';
+
+  if(mode==='chart'){
+    const kind=(payload&&payload.kind)||state.chartKind||'gold';
+    state.chartKind=kind;
+    overlayBody.innerHTML=chartOverlayHTML(kind);
+    requestAnimationFrame(()=>refreshChartOverlay(true));
+    return;
+  }
 
   if(mode==='settings'){
     const on=k=>state.settings[k]?'on':'';
@@ -5688,8 +6140,12 @@ function renderOverlay(payload=null){
           <div class="srMain"><b>优化性能</b><small>关闭发光阴影、动态环境粒子、路面流光和屏幕震动，并降低渲染分辨率。低端手机、发热掉帧时建议开启。</small></div>
           <span class="setSwitch"></span>
         </div>
+        <div class="setRow ${on('perfPlus')}" data-set="perfPlus" role="switch" aria-checked="${!!state.settings.perfPlus}">
+          <div class="srMain"><b>加强版性能优化 <span class="tag" style="background:rgba(255,211,107,.16);color:var(--amber)">更狠</span></b><small>在「优化性能」基础上再把渲染分辨率压到 0.85×、粒子再减到 1/8、关掉小地图实时刷新与炮塔发光细节。老手机/超大地图卡到个位数帧时用。画面会明显变糙。</small></div>
+          <span class="setSwitch"></span>
+        </div>
       </div>
-      <div class="setHint">手机和平板默认开启「优化性能」，帧率会明显更稳；想要更漂亮的画面可以关掉。</div>
+      <div class="setHint">手机和平板默认开启「优化性能」，帧率会明显更稳；想要更漂亮的画面可以关掉。<br>「加强版」会自动带上普通性能优化，画面最糙但最省性能。</div>
       <div class="setNote">提示：帧率数值只在本机统计，不会写入存档或云端。</div>`;
     overlayBody.querySelectorAll('[data-set]').forEach(row=>{
       row.addEventListener('click',()=>{
@@ -5793,6 +6249,8 @@ function renderOverlay(payload=null){
   if(mode==='tower'){
     const t=state.towers.find(x=>x.id===(payload||state.selectedTowerId));
     if(!t){closeOverlay();return;}
+    const lockLeft=Math.max(0,t.disabledFor||0);
+    const lockedNote=lockLeft>0?`<div class="notice" style="border-color:rgba(192,132,252,.45);background:rgba(120,60,200,.14);margin-bottom:9px">🔒 被虚空领主封锁，剩余 <strong>${lockLeft.toFixed(1)}s</strong>，期间无法开火。</div>`:'';
 
     // ── SuperLaser special overlay ──
     if(t.type==='superLaser'){
@@ -5805,6 +6263,7 @@ function renderOverlay(payload=null){
         <div class="overlayGrid">
           <div class="bigCard">
             <h3 style="margin:0 0 8px;color:var(--cyan)">⚡ 激光炮 · 超级武器</h3>
+            ${lockedNote}
             <div class="notice" style="margin-bottom:10px;font-size:12px">占地2×2 · 全图覆盖 · 自动攻击 · <strong>不可升级</strong></div>
             <div class="grid2">
               <div class="cardMini"><div class="k">伤害</div><div class="v" style="color:var(--cyan)">${slDmg}${slDmg>500?` <span style="font-size:11px;color:var(--green)">(基础500)</span>`:''}</div></div>
@@ -5866,6 +6325,7 @@ function renderOverlay(payload=null){
       <div class="overlayGrid">
         <div class="bigCard">
           <h3 style="margin:0 0 9px">${ttype.name}${ttype.__modId?' <span class="tag" style="background:rgba(125,255,187,.18);color:var(--green)">模组</span>':''} · Lv.${t.level}</h3>
+          ${lockedNote}
           <div class="grid2">
             <div class="cardMini"><div class="k">伤害</div><div class="v">${st.damage}<span style="font-size:12px;color:var(--green)"> → ${nextSt.damage}</span></div></div>
             <div class="cardMini"><div class="k">秒伤（单体）</div><div class="v">${st.dps.toFixed(1)}<span style="font-size:12px;color:var(--green)"> → ${nextSt.dps.toFixed(1)}</span></div></div>
@@ -5874,10 +6334,11 @@ function renderOverlay(payload=null){
             <div class="cardMini"><div class="k">暴击率</div><div class="v">${(st.critChance*100).toFixed(0)}%</div></div>
             <div class="cardMini"><div class="k">击杀</div><div class="v">${t.kills}</div></div>
           </div>
-          <div style="display:flex;gap:9px;margin-top:11px;flex-wrap:wrap">
+          <div style="display:flex;gap:9px;margin-top:11px;flex-wrap:wrap;align-items:center">
             ${ttype.noUpgrade?`<button class="btn" disabled>该塔不可升级</button>`:`<button class="btn primary" id="upBtn">升级（${up} 金）</button>`}
             <button class="btn" id="sellBtn">出售（${sell} 金）</button>
           </div>
+          ${ttype.noUpgrade?'':`<label class="autoUpRow"><input type="checkbox" id="autoUpChk" ${autoUpgradeTower?'checked':''}><span>一键升级：点一次直接升到金币用完</span></label>`}
           <div class="footerTip" style="margin-top:8px">${ttype.noUpgrade?'这是一座固定强度的特殊塔。':'升级无上限，费用随等级提高；每级约 +26% 基础伤害。'}</div>
         </div>
         <div class="bigCard">
@@ -5888,8 +6349,28 @@ function renderOverlay(payload=null){
       </div>`;
     setTimeout(()=>{
       const b=document.getElementById('upBtn'); const s=document.getElementById('sellBtn');
+      const chk=document.getElementById('autoUpChk');
+      if(chk) chk.onchange=()=>{
+        autoUpgradeTower=!!chk.checked;
+        setMsg(autoUpgradeTower?'一键升级已开启：点「升级」会一直升到金币用完。':'一键升级已关闭：每次只升一级。');
+        sfx('click');
+      };
       if(b)b.onclick=()=>{
         const t2=state.towers.find(x=>x.id===state.selectedTowerId); if(!t2)return;
+        if(autoUpgradeTower){
+          let n=0;
+          while(n<300){
+            const c=towerUpgradeCost(t2);
+            if(state.gold<c) break;
+            state.gold-=c; t2.level+=1; t2.invested=(t2.invested||0)+c; n++;
+          }
+          if(!n){ setMsg(`金币不足，升级需要 ${towerUpgradeCost(t2)} 金。`); return; }
+          t2.flash=.12; state.shake=Math.max(state.shake,1.8);
+          const next=towerUpgradeCost(t2);
+          setMsg(`${TOWER_TYPES[t2.type].name} 连升 ${n} 级 → Lv.${t2.level} · 金币 ${Math.floor(state.gold)}（下一级 ${next} 金）`);
+          sfx('upgrade'); renderStatic(); renderOverlay(t2.id); callHook('onTowerUpgrade',t2); scheduleAutoSave();
+          return;
+        }
         const cost=towerUpgradeCost(t2);
         if(state.gold<cost){setMsg(`升级需要 ${cost} 金，金币不足。`);return;}
         state.gold-=cost; t2.level+=1; t2.invested=(t2.invested||0)+cost; t2.flash=.12;
@@ -5959,6 +6440,7 @@ function renderOverlay(payload=null){
       if(!boss&&(ent.slowResist||0)>0) extra.push(`减速抗性 <b>${Math.round(ent.slowResist*100)}%</b>`);
       if(boss) extra.push(`召唤 <b>每 ${ent.summonRate}s ×${ent.minions}</b>`);
       if(boss&&ent.doubleReward) extra.push('赏金 <b style="color:var(--amber)">双倍</b>');
+      if(boss&&ent.lockEvery) extra.push(`虚空禁锢 <b style="color:#d8b4fe">每 ${ent.lockEvery}s / 封 ${ent.lockDuration||8}s</b>`);
       return `<div class="codexCard${boss?' boss':''}">
         <div class="codexHead">
           ${previewImg(kind,ent.id,54,'') ? `<span class="codexThumb">${previewImg(kind,ent.id,54)}</span>` : `<span class="codexDot" style="background:${dot};box-shadow:0 0 14px ${dot}"></span>`}
@@ -6115,7 +6597,8 @@ function renderOverlay(payload=null){
     }).join('');
     state._justBoughtTechId=null; // one-shot — consumed on this render
     overlayBody.innerHTML=`
-      <div class="techWrap" style="height:min(640px,68vh)">
+      <label class="autoUpRow" style="margin:0 0 8px"><input type="checkbox" id="autoTechChk" ${autoBuyTech?'checked':''}><span>一键点满：点科技节点时，把技能点一直点到不够为止</span></label>
+      <div class="techWrap" style="height:min(604px,62vh)">
         <div class="techSkillBadgeLayer">
           <div class="techSkillBadge">🎯 当前技能点：<b>${state.skillPoints}</b></div>
         </div>
@@ -6125,6 +6608,8 @@ function renderOverlay(payload=null){
         </div>
       </div>
       <div class="footerTip" style="margin-top:9px;text-align:center">科技树可左右/上下滚动查看完整分支 · 共 ${visibleTechs.length} 项科技</div>`;
+    const techChk=document.getElementById('autoTechChk');
+    if(techChk) techChk.onchange=()=>{ autoBuyTech=!!techChk.checked; sfx('click'); };
     overlayBody.querySelectorAll('[data-tech]').forEach(btn=>btn.onclick=()=>buyTech(btn.dataset.tech));
     const newWrap=overlayBody.querySelector('.techWrap');
     if(newWrap&&prevScroll){ newWrap.scrollLeft=prevScroll.left; newWrap.scrollTop=prevScroll.top; }
@@ -6148,7 +6633,9 @@ function renderOverlay(payload=null){
         激光塔可穿透并无视部分护甲，迫击炮适合清理成群敌人；传送炮每 5 秒一发，把命中的敌人从黑洞吞进去、再从它的出生点吐回来。<br>
         敌人到达终点会扣除基地血量，基地血量归零则游戏结束。<br>
         每 8 波出现一只「掘地兽」：先在路线前段挖入口、再在靠近基地处挖出口，之后敌人可走地道跳过大部分路线；点入口/出口花金币封堵（500 起，每次 +250）。<br>
-        「双轨前哨」等地图有多条出生路线，全部通向同一个基地。科技树里的「基地再生 / 纳米自愈」能让基地按「20 金币回 1 点血」的速度自动修复。
+        「双轨前哨」等地图有多条出生路线，全部通向同一个基地；2~3 条支路也可以在<b>后段汇流</b>成一条主干，共用同一段道路。<br>
+        <b>每波最多 60 秒</b>：到点无论场上还剩多少敌人，都会强制开启下一波（倒计时显示在顶部「下一波」与波次进度条上）。<br>
+        <b>虚空领主</b>登场后会虚空禁锢一座炮台 8 秒，此后每 15 秒再封一次，被封的炮台带紫色锁环与倒计时。科技树里的「基地再生 / 纳米自愈」能让基地按「20 金币回 1 点血」的速度自动修复。
       </div></div>
       <div class="bigCard"><h3 style="margin:0 0 9px">操作 · 快捷键</h3><div class="muted" style="line-height:1.9">
         触屏：轻点 = 操作，按住拖动 = 平移地图（松手带惯性），可双指滑动侧栏/科技树。<br>
@@ -6434,6 +6921,8 @@ document.getElementById('startCodexBtn').onclick=()=>{ sfx('click'); openOverlay
 document.getElementById('startModsBtn').onclick=()=>{ sfx('click'); openOverlay('mods'); };
 document.getElementById('menuBtn').onclick=()=>{ sfx('click'); showStartScreen(); };
 document.getElementById('statsTop').addEventListener('click',e=>{
+  const chartCell=e.target.closest('[data-chart]');
+  if(chartCell){ sfx('click'); openOverlay('chart',{kind:chartCell.dataset.chart}); return; }
   if(e.target.closest('[data-open-codex]')){ sfx('click'); openOverlay('codex'); }
 });
 document.getElementById('startMapBtn').onclick=()=>{ sfx('click'); openOverlay('maps'); };
@@ -6763,7 +7252,19 @@ window.__tdDbg={
   startWave(){ startWave(); },
   nuke(){ for(const e of state.enemies){ if(e.alive) damageEnemy(e,99999,false); } },
   clicks(){ return {total:_dbgClicks.total,reached:_dbgClicks.reached,blocked:_dbgClicks.blocked}; },
-  info(){ return {wave:state.wave,waveState:state.waveState,enemies:state.enemies.length,gold:Math.floor(state.gold)}; }
+  info(){ return {wave:state.wave,waveState:state.waveState,enemies:state.enemies.length,gold:Math.floor(state.gold)}; },
+  randomMap(){ return generateRandomMap(); },
+  routesOf(id){ const m=MAPS.find(x=>x.id===id); return m?mapRoutesOf(m).map(r=>r.map(p=>p.slice())):null; },
+  mapCount(){ return MAPS.length; },
+  loadMap(id){ state.previewMode=false; resetGame(id); renderStatic(); },
+  begin(){ beginRun(); state.paused=false; return state.paused; },
+  kills(){ return JSON.parse(JSON.stringify(state.runKills||{})); },
+  give(gold=0,sp=0){ state.gold+=gold; state.skillPoints+=sp; renderStatic(); return {gold:state.gold,sp:state.skillPoints}; },
+  econ(){ const e=state.econ||{}; return {n:(e.series||[]).length,last:(e.series||[]).slice(-3)}; },
+  forceIn(sec){ if(state.waveState!=='spawning') startWave(); state.waveElapsed=Math.max(0,GAME_BALANCE.waveForceNext-(sec==null?.2:sec)); return {wave:state.wave,elapsed:state.waveElapsed}; },
+  spawnBoss(id){ const bt=BOSS_TYPES.find(x=>x.id===(id||'warlord'))||getBossType(state.wave); const e=makeEnemy(state.wave,true,0,bt); state.enemies.push(e); return {name:e.name,route:e.route}; },
+  towerLock(){ return state.towers.map(t=>({id:t.id,type:t.type,disabled:+(t.disabledFor||0).toFixed(2)})); },
+  addTower(gx,gy,type){ const t=makeTower(type||'cannon',gx,gy); if(t){ state.towers.push(t); return true; } return false; }
 };
 
 /* ── INIT ── */
