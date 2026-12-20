@@ -221,7 +221,7 @@ canvas{display:block}
 
     <div class="panel">
       <h3>🛣️ 路径 / 出生路线</h3>
-      <div class="muted" style="margin-bottom:7px">一张地图可以有多条出生路线，所有路线必须汇入<b>同一个基地格</b>。正在编辑：<b id="activeRouteName">路线 1</b></div>
+      <div class="muted" style="margin-bottom:7px">一张地图可以有多条出生路线，所有路线必须汇入<b>同一个基地格</b>。把正在画的路线<b>画到另一条路线上</b>即可自动汇流（共用对方的后段）。正在编辑：<b id="activeRouteName">路线 1</b></div>
       <div id="routeTabs" class="routeTabs"></div>
       <div style="display:flex;gap:6px;margin:8px 0">
         <button class="btn small" id="addRouteBtn" style="flex:1">＋ 新出生路线</button>
@@ -1232,12 +1232,25 @@ function renderScene(g,W,H,cell){
   g.fillStyle=eg; g.fillRect(0,0,sh,H);
   g.restore();
 
-  /* ── 道路：每条路线一条连续圆角带子 ── */
-  const routePts=ed.paths.filter(r=>r&&r.length>1)
-    .map(r=>r.map(p=>({x:p[0]*cell+cell/2,y:p[1]*cell+cell/2})));
+  /* ── 道路：每条路线一条连续圆角带子；汇流后的公共尾段只画一次 ── */
+  const seenRoad=new Set();
+  const drawParts=[];
+  for(let ri=0;ri<ed.paths.length;ri++){
+    const r=ed.paths[ri];
+    if(!r||r.length<2) continue;
+    let cut=r.length;
+    for(let k=1;k<r.length;k++){
+      if(seenRoad.has(r[k][0]+','+r[k][1])){ cut=k+1; break; }
+    }
+    for(const p of r) seenRoad.add(p[0]+','+p[1]);
+    drawParts.push({ri,cells:r.slice(0,cut)});
+  }
+  const routePts=drawParts.map(part=>part.cells.map(p=>({x:p[0]*cell+cell/2,y:p[1]*cell+cell/2})));
+  const routeIdx=drawParts.map(d=>d.ri);
   const roadMid=mixHex(ed.roadFill,'#ffffff',.26);
   const roadDark=mixHex(ed.roadFill,'#000000',.18);
-  routePts.forEach((pts,ri)=>{
+  routePts.forEach((pts,ri0)=>{
+    const ri=routeIdx[ri0];
     const active=ri===ed.activeRoute;
     const path=()=>{ g.beginPath(); pts.forEach((p,k)=>k?g.lineTo(p.x,p.y):g.moveTo(p.x,p.y)); };
     g.save();
@@ -1427,6 +1440,16 @@ function draw(){
 
 /* 编辑内容变化时（路径 / 主题 / 尺寸）抛弃场景缓存 */
 function invalidateScene(){ sceneCache.key=''; }
+window.__edApi={
+  paint(gx,gy){ hoverCell=[gx,gy]; paintTo([gx,gy]); refreshPathUI(); draw(); },
+  erase(gx,gy){ eraseAt([gx,gy]); refreshPathUI(); draw(); },
+  add(){ document.getElementById('addRouteBtn').click(); },
+  paths(){ return ed.paths.map(r=>r.map(p=>[p[0],p[1]])); },
+  active(){ return ed.activeRoute; },
+  setActive(i){ ed.activeRoute=i; refreshPathUI(); draw(); }
+};
+window.__edScreen=(gx,gy)=>{ const c=cellCenterPx(gx,gy); const r=canvas.getBoundingClientRect(); return {x:r.left+c.x,y:r.top+c.y}; };
+window.__edPaths=()=>({active:ed.activeRoute,paths:ed.paths.map(r=>r.map(p=>[p[0],p[1]])),grid:[ed.gridW,ed.gridH]});
 window.__edDbg=()=>({deco:ed.deco,sceneKind:(previewScenery().props[0]||{}).k||'',props:[...new Set(previewScenery().props.map(p=>p.k))],ground:[...new Set(previewScenery().ground.map(g=>g.k))],tpl:ed.name});
 
 /* ═══════════════════════════════════════════════════════════
@@ -1498,6 +1521,20 @@ function paintTo(cell){
     }
     const base=routeBaseCell();
     const isSharedBase=base&&base[0]===s[0]&&base[1]===s[1];
+    // 画到别的路线上 → 直接与其汇流：把对方这一格之后的尾段整段接过来
+    const otherIdx=ed.paths.findIndex((r,ri)=>ri!==ed.activeRoute&&r.some(p=>p[0]===s[0]&&p[1]===s[1]));
+    if(otherIdx>=0){
+      const other=ed.paths[otherIdx];
+      const j=other.findIndex(p=>p[0]===s[0]&&p[1]===s[1]);
+      for(let k=j;k<other.length;k++){
+        const q=other[k], lq=ed.path[ed.path.length-1];
+        if(lq&&lq[0]===q[0]&&lq[1]===q[1]) continue;
+        ed.path.push([q[0],q[1]]);
+      }
+      refreshPathUI(); draw();
+      toast(`已汇入路线 ${otherIdx+1}，共用后段 ${other.length-j} 格`, 'ok');
+      return;
+    }
     if(pointInPath(s[0],s[1])&&!isSharedBase){ blocked=true; break; }
     ed.path.push(s);
   }
@@ -1524,7 +1561,8 @@ function eraseAt(cell){
 function pathStats(){
   const cells=new Set();
   let len=0, maxLen=0;
-  for(const r of ed.paths){ len+=r.length; maxLen=Math.max(maxLen,r.length); for(const p of r) cells.add(p[0]+','+p[1]); }
+  for(const r of ed.paths){ maxLen=Math.max(maxLen,r.length); for(const p of r) cells.add(p[0]+','+p[1]); }
+  len=cells.size;                      // 汇流后共用尾段只算一次
   return {len,free:ed.gridW*ed.gridH-cells.size,maxLen};
 }
 function refreshPathUI(){
@@ -1552,9 +1590,23 @@ function refreshPathUI(){
   if(activeName) activeName.textContent='路线 '+(ed.activeRoute+1);
   const tabs=document.getElementById('routeTabs');
   if(tabs){
+    const sharedWith=(r,i)=>{
+      for(let j=0;j<ed.paths.length;j++){
+        if(j>=i) continue;               // 只标注“汇入更早建立的路线”，主干不反向标注
+        const o=ed.paths[j];
+        if(!o.length||!r.length) continue;
+        if(r[r.length-1].join(',')!==o[o.length-1].join(',')) continue;
+        // 找本路线第一次进入对方格子的位置
+        const set=new Set(o.map(p=>p[0]+','+p[1]));
+        for(let k=0;k<r.length;k++){
+          if(set.has(r[k][0]+','+r[k][1])) return ` · 汇入路线 ${j+1}`;
+        }
+      }
+      return '';
+    };
     tabs.innerHTML=ed.paths.map((r,i)=>{
       const nm=`路线 ${i+1}`;
-      return `<div class="routeTab${i===ed.activeRoute?' active':''}" data-route="${i}"><b>${nm}</b> · ${r.length}格${i===0?' · 主基地':''}</div>`;
+      return `<div class="routeTab${i===ed.activeRoute?' active':''}" data-route="${i}"><b>${nm}</b> · ${r.length}格${sharedWith(r,i)}</div>`;
     }).join('');
   }
   const list=document.getElementById('pointList');
