@@ -60,6 +60,63 @@
     canvas{display:block;width:100%;height:100%;touch-action:none}
     #bgCanvas{position:absolute;left:0;top:0;z-index:0;pointer-events:none}
     #gameCanvas{position:relative;z-index:1;background:transparent}
+
+    /* ── 触屏：HUD 停靠到画布上方（不再遮挡棋盘，点击更准） ── */
+    #stageCard.hudDock{display:flex;flex-direction:column}
+    #stageCard.hudDock #hud{position:relative;left:auto;right:auto;top:auto;padding:5px 5px 4px;gap:5px;
+      background:linear-gradient(180deg,rgba(9,17,28,.92),rgba(9,17,28,.55));border-bottom:1px solid rgba(255,255,255,.07)}
+    #stageCard.hudDock #canvasBox{height:auto;flex:1 1 auto;min-height:0}
+    #stageCard.hudDock .hudStats{border-radius:11px;box-shadow:none}
+    #stageCard.hudDock .hudBtns{border-radius:11px;box-shadow:none;justify-content:flex-end;flex:1}
+    #stageCard.hudDock .stat{padding:4px 9px}
+    #stageCard.hudDock .stat b{font-size:14px}
+    #stageCard.hudDock .stat small{font-size:9px}
+    body.perfMode #gameCanvas{image-rendering:auto}
+
+    /* ── FPS 徽章 ── */
+    .fpsBadge{position:absolute;right:10px;top:58px;z-index:13;display:flex;align-items:baseline;gap:5px;
+      padding:4px 9px;border-radius:10px;background:rgba(6,14,24,.78);border:1px solid rgba(110,231,255,.22);
+      font-size:10.5px;color:#82a6c4;pointer-events:none;font-variant-numeric:tabular-nums;
+      box-shadow:0 8px 22px rgba(0,0,0,.35)}
+    .fpsBadge[hidden]{display:none!important}
+    .fpsBadge b{font-size:13px;color:#7dffbb;line-height:1}
+    .fpsBadge i{font-style:normal;color:#9cb0c9;font-size:10px}
+    .fpsBadge.warn b{color:#ffce6e}
+    .fpsBadge.bad b{color:#ff7f9c}
+
+    /* ── 设置面板 ── */
+    .setList{display:flex;flex-direction:column;gap:9px}
+    .setRow{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:13px;
+      background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.09);cursor:pointer}
+    .setRow:hover{background:rgba(255,255,255,.07);border-color:rgba(110,231,255,.32)}
+    .setRow .srMain{flex:1;min-width:0}
+    .setRow .srMain b{display:block;font-size:13.5px;font-weight:700}
+    .setRow .srMain small{display:block;font-size:11px;color:#8fa6bf;margin-top:3px;line-height:1.5}
+    .setSwitch{flex:0 0 auto;width:46px;height:26px;border-radius:20px;background:rgba(255,255,255,.12);
+      border:1px solid rgba(255,255,255,.16);position:relative;transition:.18s}
+    .setSwitch::after{content:'';position:absolute;left:3px;top:2px;width:20px;height:20px;border-radius:50%;
+      background:#c9d8e6;transition:.18s}
+    .setRow.on .setSwitch{background:linear-gradient(135deg,rgba(110,231,255,.5),rgba(125,255,187,.5));border-color:rgba(125,255,187,.6)}
+    .setRow.on .setSwitch::after{left:21px;background:#eafff5;box-shadow:0 0 10px rgba(125,255,187,.8)}
+    .setNote{font-size:11px;color:#7f93ab;line-height:1.6;margin-top:10px}
+    .setHint{display:flex;align-items:center;gap:8px;font-size:11.5px;color:#9fe9ff;margin-top:12px;
+      padding:9px 12px;border-radius:11px;background:rgba(110,231,255,.07);border:1px dashed rgba(110,231,255,.25)}
+
+    /* ── 竖屏提示 ── */
+    #rotateHint{position:fixed;inset:0;z-index:70;display:none;place-items:center;padding:22px;
+      background:radial-gradient(700px 520px at 50% 30%,rgba(16,54,84,.55),transparent 70%),rgba(3,7,15,.94)}
+    #rotateHint.show{display:grid}
+    .rhCard{width:min(340px,92vw);padding:24px 20px;border-radius:18px;text-align:center;
+      background:linear-gradient(180deg,rgba(13,26,44,.97),rgba(7,13,24,.98));
+      border:1px solid rgba(110,231,255,.22);box-shadow:0 24px 60px rgba(0,0,0,.6)}
+    .rhIcon{font-size:38px;color:#7dffbb;line-height:1;margin-bottom:10px;animation:rhSpin 3.4s ease-in-out infinite}
+    @keyframes rhSpin{0%,45%{transform:rotate(0)}60%,100%{transform:rotate(90deg)}}
+    .rhCard b{display:block;font-size:17px;margin-bottom:8px}
+    .rhCard span{display:block;font-size:12px;color:#93a9c1;line-height:1.7}
+    .rhBtns{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+    @media (orientation:portrait) and (pointer:coarse){
+      #rotateHint.show{display:grid}
+    }
     button{touch-action:manipulation}
     .chips{position:absolute;left:14px;bottom:14px;z-index:5;display:flex;gap:8px;flex-wrap:wrap;pointer-events:none}
     .gameMiniMap{position:absolute;z-index:9;border-radius:12px;overflow:hidden;background:rgba(6,10,18,.72);border:1px solid rgba(255,255,255,.16);box-shadow:0 10px 30px rgba(0,0,0,.45)}
@@ -193,9 +250,10 @@
     .resumeHero b{font-size:16px}
 
     /* ── Build wheel（点击空地弹出的半圆建造盘） ── */
-    .buildWheel{position:absolute;left:0;top:0;width:0;height:0;z-index:14;opacity:0;pointer-events:none;transition:opacity .16s ease}
-    .buildWheel.show{opacity:1;pointer-events:auto}
-    .wheelDisc{position:absolute;border-radius:50%;pointer-events:auto;
+    .buildWheel{position:absolute;left:0;top:0;width:0;height:0;z-index:14;opacity:0;visibility:hidden;pointer-events:none;
+      transition:opacity .16s ease,visibility 0s linear .16s}
+    .buildWheel.show{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .16s ease,visibility 0s}
+    .wheelDisc{position:absolute;border-radius:50%;pointer-events:none;
       background:radial-gradient(circle at 50% 50%,rgba(6,14,26,.94) 0%,rgba(8,18,32,.82) 52%,rgba(10,22,38,.42) 72%,rgba(10,22,38,0) 100%);
       border:1px solid rgba(110,231,255,.22);box-shadow:0 18px 60px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.05) inset;
       }
@@ -205,7 +263,8 @@
     .wheelArc.up{clip-path:inset(0 0 50% 0)}
     .wheelArc.down{clip-path:inset(50% 0 0 0)}
     @keyframes wheelPop{0%{transform:translate(-50%,-50%) scale(.55);opacity:.2}70%{transform:translate(-50%,-50%) scale(1.06);opacity:1}100%{transform:translate(-50%,-50%) scale(1)}}
-    .wheelItem{position:absolute;width:58px;height:58px;border-radius:50%;transform:translate(-50%,-50%);
+    .buildWheel.show .wheelDisc,.buildWheel.show .wheelItem,.buildWheel.show .wheelClose{pointer-events:auto}
+    .wheelItem{position:absolute;width:58px;height:58px;border-radius:50%;pointer-events:none;transform:translate(-50%,-50%);
       display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;
       background:rgba(8,17,30,.92);border:1.6px solid rgba(255,255,255,.18);color:var(--text);
       box-shadow:0 8px 24px rgba(0,0,0,.5);animation:wheelPop .18s cubic-bezier(.34,1.56,.64,1) both;
@@ -221,7 +280,7 @@
     .wheelItem .wiName{font-size:10.5px;font-weight:800;line-height:1.15;letter-spacing:.2px;text-shadow:0 1px 2px rgba(0,0,0,.85)}
     .wheelItem .wiCost{font-size:10px;line-height:1.1;color:var(--amber)}
     .wheelItem.poor .wiCost{color:var(--rose);text-decoration:line-through}
-    .wheelClose{position:absolute;width:38px;height:38px;border-radius:50%;transform:translate(-50%,-50%);
+    .wheelClose{position:absolute;pointer-events:none;width:38px;height:38px;border-radius:50%;transform:translate(-50%,-50%);
       background:rgba(8,15,26,.94);border:1px solid rgba(255,255,255,.22);color:#cfe9ff;font-size:16px;
       display:flex;align-items:center;justify-content:center;box-shadow:0 6px 18px rgba(0,0,0,.45)}
     .wheelClose:active{transform:translate(-50%,-50%) scale(.9)}
@@ -258,18 +317,54 @@
         radial-gradient(1400px 900px at 50% 45%,transparent 22%,rgba(3,7,15,.72) 100%),
         rgba(3,7,15,.94)}
     #startScreen.hide{opacity:0;pointer-events:none}
-    .startCard{position:relative;width:min(560px,94vw);padding:28px 30px 22px;border-radius:22px;
-      background:linear-gradient(180deg,rgba(12,24,42,.94),rgba(8,14,26,.96));
-      border:1px solid rgba(255,255,255,.12);box-shadow:0 30px 80px rgba(0,0,0,.62),0 0 0 1px rgba(110,231,255,.08) inset;
+    .startCard{position:relative;width:min(620px,94vw);padding:26px 30px 20px;border-radius:22px;
+      background:
+        radial-gradient(120% 90% at 50% -20%,rgba(60,170,220,.18),transparent 62%),
+        linear-gradient(180deg,rgba(13,26,44,.96),rgba(7,13,24,.975));
+      border:1px solid rgba(255,255,255,.12);
+      box-shadow:0 30px 80px rgba(0,0,0,.62),0 0 0 1px rgba(110,231,255,.07) inset,0 0 44px rgba(30,120,170,.10);
       overflow:hidden}
     .startCard::before{content:'';position:absolute;left:0;right:0;top:0;height:2px;
       background:linear-gradient(90deg,transparent,rgba(110,231,255,.85),rgba(125,255,187,.85),transparent)}
+    .startCard::after{content:'';position:absolute;inset:9px;border-radius:16px;pointer-events:none;
+      background:
+        linear-gradient(90deg,rgba(110,231,255,.5),transparent 22%) left top/26px 1px no-repeat,
+        linear-gradient(180deg,rgba(110,231,255,.5),transparent 40%) left top/1px 26px no-repeat,
+        linear-gradient(270deg,rgba(125,255,187,.42),transparent 22%) right bottom/26px 1px no-repeat,
+        linear-gradient(0deg,rgba(125,255,187,.42),transparent 40%) right bottom/1px 26px no-repeat}
     .startHead{padding-bottom:2px}
-    .startKicker{font-size:11px;letter-spacing:.34em;color:rgba(110,231,255,.72);font-weight:700}
-    .startTitle{margin:8px 0 6px;font-size:clamp(30px,5.2vw,44px);font-weight:900;letter-spacing:.04em;
+    .shTop{display:flex;align-items:center;gap:14px}
+    .shMark{position:relative;flex:0 0 auto;width:50px;height:54px;display:grid;place-items:center}
+    .shMark::before{content:'';position:absolute;inset:0;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+      background:conic-gradient(from 210deg,rgba(110,231,255,.85),rgba(125,255,187,.75),rgba(110,231,255,.15),rgba(110,231,255,.85))}
+    .shMark::after{content:'';position:absolute;inset:2px;clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+      background:linear-gradient(180deg,#0b1726,#060d17)}
+    .shMark span{position:relative;z-index:1;width:13px;height:13px;border-radius:50%;
+      background:radial-gradient(circle,#fff,#7dffbb 45%,rgba(125,255,187,0) 72%);
+      box-shadow:0 0 14px rgba(125,255,187,.75);animation:corePulse 3.2s ease-in-out infinite}
+    @keyframes corePulse{0%,100%{transform:scale(1);opacity:.9}50%{transform:scale(1.18);opacity:1}}
+    .shTitles{min-width:0;flex:1}
+    .startKicker{font-size:10.5px;letter-spacing:.34em;color:rgba(110,231,255,.7);font-weight:700}
+    .startTitle{margin:5px 0 0;font-size:clamp(28px,4.6vw,40px);font-weight:900;letter-spacing:.05em;line-height:1.08;
       background:linear-gradient(135deg,#8aeeff,#7dffbb 62%,#b38cff);-webkit-background-clip:text;background-clip:text;color:transparent}
-    .startSub{color:#9cb0c9;font-size:13px;line-height:1.7}
-    .startGo{margin-top:18px;width:100%;justify-content:center;padding:13px 20px!important;font-size:15px!important;border-radius:13px!important}
+    .startVer{flex:0 0 auto;font-size:9px;letter-spacing:.16em;color:#5f7a94;padding:4px 7px;border-radius:6px;
+      border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.03)}
+    .startSub{color:#9cb0c9;font-size:12.5px;line-height:1.7;margin-top:10px}
+    .startStats{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+    .startStats span{display:flex;align-items:center;gap:5px;font-size:10.5px;color:#8298b0;
+      padding:3px 8px;border-radius:20px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.08)}
+    .startStats b{color:#a8ecff;font-size:11.5px;font-weight:800}
+    @media(max-width:760px){
+      .shMark{width:40px;height:44px}
+      .startVer{display:none}
+      .startStats span{font-size:10px;padding:2px 6px}
+      .startStats b{font-size:10.5px}
+    }
+    .startGo{margin-top:16px;width:100%;justify-content:center;padding:13px 20px!important;font-size:15px!important;border-radius:13px!important;
+      font-weight:800;letter-spacing:.06em;box-shadow:0 10px 26px rgba(90,220,180,.18)}
+    .startGo:hover{filter:brightness(1.06)}
+    .startFoot kbd{font:inherit;font-size:10px;padding:1px 5px;margin:0 1px;border-radius:4px;color:#cfe4f5;
+      border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06)}
     .startResume{display:flex;align-items:center;gap:8px;margin:10px 0 0;padding:8px 11px;border-radius:11px;
       background:rgba(110,231,255,.075);border:1px solid rgba(110,231,255,.24);font-size:11.5px;color:#a9c0d6}
     .startResume[hidden]{display:none}
@@ -282,8 +377,9 @@
       background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);color:var(--text);text-align:left;
       transition:background .15s ease,border-color .15s ease}
     .startMap:hover{background:rgba(255,255,255,.075);border-color:rgba(110,231,255,.45)}
-    .smIco{flex:0 0 auto;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-size:14px;
-      background:rgba(110,231,255,.12);border:1px solid rgba(110,231,255,.26)}
+    .smThumb{flex:0 0 auto;width:136px;height:86px;border-radius:10px;border:1px solid rgba(110,231,255,.28);
+      background:#08131f;display:block;box-shadow:0 0 14px rgba(20,80,110,.35) inset}
+    @media(max-width:760px){.smThumb{width:96px;height:62px}}
     .smTxt{flex:1;min-width:0}
     .smTxt b{display:block;font-size:13px;font-weight:700;line-height:1.3}
     .smTxt small{display:block;font-size:10.5px;color:#8fa6bf;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -295,7 +391,10 @@
     .startTile:hover{background:rgba(255,255,255,.09);border-color:rgba(110,231,255,.45);transform:translateY(-1px)}
     .startTile:active{transform:translateY(0) scale(.985)}
     .stIco{flex:0 0 auto;width:32px;height:32px;border-radius:9px;display:grid;place-items:center;font-size:15px;
-      background:rgba(110,231,255,.12);border:1px solid rgba(110,231,255,.26)}
+      background:linear-gradient(180deg,rgba(110,231,255,.16),rgba(110,231,255,.06));
+      border:1px solid rgba(110,231,255,.26);color:#9fe9ff}
+    .stIco svg{width:17px;height:17px;display:block}
+    .startTile:hover .stIco{border-color:rgba(125,255,187,.5);color:#b7ffd8}
     .stTxt{min-width:0}
     .stTxt b{display:block;font-size:13px;font-weight:700;line-height:1.3}
     .stTxt small{display:block;font-size:10.5px;color:#8fa6bf;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -332,7 +431,7 @@
       .wheelItem .wiName{font-size:11.5px}
       .wheelClose{width:44px;height:44px}
     }
-    @media(max-width:760px){
+    @media(max-width:760px),(pointer:coarse){
       #app{padding:6px;gap:6px}
       #hud{padding:6px;gap:5px}
       .stat{padding:3px 7px}
@@ -343,10 +442,32 @@
       .hudStats{align-self:flex-start;max-width:100%;overflow-x:auto;scrollbar-width:none}
       .hudStats::-webkit-scrollbar{display:none}
       .hudBtns{gap:3px;justify-content:flex-start;flex-wrap:wrap;width:fit-content;max-width:100%}
-      .hideOnSmall{display:inline-flex!important}
+      .hideOnSmall{display:none!important}
+      .statSp,.statNextCell{display:none}
+      .hudStats{border-radius:12px}
+      .btn{padding:6px 9px;min-height:38px;font-size:12px}
+      .hudBtns{gap:4px}
+      #fpsBadge{top:auto;bottom:10px;right:10px}
       .chips{left:8px;bottom:8px;gap:6px}
       .wheelItem{width:52px!important;height:52px!important}
       .statNextCell{display:none}
+      /* 手机：次要按钮图标化，重开并入开始界面，HUD 只占一行 */
+      #resetBtn{display:none!important}
+      #soundBtn,#settingsBtn,#fullscreenBtn{padding:6px 8px;font-size:10.5px;letter-spacing:0}
+      #soundBtn[data-snd="off"]{color:rgba(226,238,248,.5)}
+      #toast{padding:8px 12px;font-size:11.5px;max-width:78vw;bottom:60px;border-radius:12px}
+    }
+
+    /* 横屏手机：状态条与按钮并成一行，给棋盘留高度 */
+    @media (pointer:coarse) and (orientation:landscape){
+      #hud{flex-direction:row;align-items:center;justify-content:space-between;gap:10px;padding:5px 7px}
+      .hudStats{flex:0 1 auto;min-width:0}
+      .hudBtns{flex:0 0 auto;flex-wrap:nowrap;width:auto}
+      .stat{padding:2px 6px}
+      .stat small{font-size:8.5px}
+      .stat b{font-size:12.5px}
+      .btn{min-height:32px;padding:5px 9px;font-size:11px}
+      #soundBtn,#settingsBtn,#fullscreenBtn{font-size:10.5px;padding:5px 8px}
     }
 
   </style>
@@ -368,10 +489,13 @@
             <button class="btn hideOnSmall" id="openTechBtn">科技</button>
             <button class="btn hideOnSmall" id="openModBtn">模组</button>
             <a class="btn hideOnSmall" id="openEditorBtn" href="./build.html" target="_blank" rel="noopener">编辑器</a>
+            <button class="btn" id="settingsBtn" title="设置（帧率 / 性能）">⚙ 设置</button>
+            <button class="btn" id="fullscreenBtn" title="全屏 / 退出全屏（手机自动横屏）">⛶ 全屏</button>
             <button class="btn danger" id="resetBtn">重开</button>
           </div>
         </div>
         <div class="waveBanner" id="waveBanner"></div>
+        <div id="fpsBadge" class="fpsBadge" hidden><span>FPS</span><b id="fpsNow">--</b><i id="fpsAvg">均 --</i></div>
         <div id="gameMiniMap" class="gameMiniMap" style="display:none">
           <div class="miniHeader" id="miniHeaderDrag" title="拖动移动 · 右下角拖动缩放">小地图</div>
           <canvas id="miniMapCanvas"></canvas>
@@ -419,15 +543,39 @@
 </div>
 </div>
 
+<div id="rotateHint">
+  <div class="rhCard">
+    <div class="rhIcon">⟳</div>
+    <b>把手机横过来</b>
+    <span>横屏视野更宽，布防更准。若没有自动旋转，可在浏览器菜单里打开屏幕旋转。</span>
+    <div class="rhBtns">
+      <button class="btn primary" id="rhFullBtn">全屏并锁定横屏</button>
+      <button class="btn" id="rhSkipBtn">先竖屏玩</button>
+    </div>
+  </div>
+</div>
+
 <div id="startScreen" class="hide">
   <div class="startCard">
     <div class="startHead">
-      <div class="startKicker">STAR OCEAN DEFENSE</div>
-      <h1 class="startTitle">星海防线</h1>
+      <div class="shTop">
+        <div class="shMark" aria-hidden="true"><span></span></div>
+        <div class="shTitles">
+          <div class="startKicker">STAR OCEAN DEFENSE</div>
+          <h1 class="startTitle">星海防线</h1>
+        </div>
+        <div class="startVer">TOWER DEFENSE</div>
+      </div>
       <div class="startSub">守住通往基地的唯一通路。炮台、科技、地道，全部由你调度。</div>
+      <div class="startStats" id="startStats">
+        <span>战场 <b id="ssMaps">—</b></span>
+        <span>炮台 <b id="ssTowers">—</b></span>
+        <span>敌人 <b id="ssEnemies">—</b></span>
+        <span>波次上限 <b>∞</b></span>
+      </div>
     </div>
     <button class="startMap" id="startMapBtn" title="更换地图">
-      <span class="smIco">🗺</span>
+      <canvas class="smThumb" id="startMapThumb" width="164" height="104" aria-hidden="true"></canvas>
       <span class="smTxt"><b id="startMapName">幽林前线</b><small id="startMapDesc">选择一张战场开始本局</small></span>
       <span class="smGo">更换 ▸</span>
     </button>
@@ -439,23 +587,23 @@
     </div>
     <div class="startGrid">
       <button class="startTile" id="startSavesBtn">
-        <span class="stIco">🗂</span>
+        <span class="stIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7h18v12H3z"/><path d="M3 7l2-3h14l2 3"/><path d="M9 11h6"/></svg></span>
         <span class="stTxt"><b>载入存档</b><small>历史存档 · 自动存档</small></span>
       </button>
       <button class="startTile" id="startTowersBtn">
-        <span class="stIco">🛡</span>
+        <span class="stIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.2-2.9 7.4-7 9-4.1-1.6-7-4.8-7-9V6z"/><circle cx="12" cy="11" r="2.1"/><path d="M12 13.2V16"/></svg></span>
         <span class="stTxt"><b>炮台图鉴</b><small>伤害 · 射程 · 特性</small></span>
       </button>
       <button class="startTile" id="startCodexBtn">
-        <span class="stIco">👾</span>
+        <span class="stIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9a7 7 0 0114 0v6a3 3 0 01-3 3h-8a3 3 0 01-3-3z"/><circle cx="9.2" cy="11" r="1.3"/><circle cx="14.8" cy="11" r="1.3"/><path d="M9.5 15.5h5"/><path d="M8 21l1.4-3M16 21l-1.4-3"/></svg></span>
         <span class="stTxt"><b>怪物图鉴</b><small>敌人 · Boss · 击杀</small></span>
       </button>
       <button class="startTile" id="startModsBtn">
-        <span class="stIco">🧩</span>
+        <span class="stIco"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 4.5a2 2 0 014 0c0 .9-.6 1.3-.6 2.1 0 .8.7 1.4 1.6 1.4H18v4h-.9c-.9 0-1.6.6-1.6 1.4 0 .8.6 1.2.6 2.1a2 2 0 01-4 0c0-.9.6-1.3.6-2.1 0-.8-.7-1.4-1.6-1.4H6V8h3c.9 0 1.6-.6 1.6-1.4 0-.8-.6-1.2-.6-2.1z"/></svg></span>
         <span class="stTxt"><b>模组载入</b><small>拖入 .js 直接启用</small></span>
       </button>
     </div>
-    <div class="startFoot">点按空地建造 · 点按炮台升级 · 每波清空后 5 秒自动开波</div>
+    <div class="startFoot"><kbd>空格</kbd> 下一波 · <kbd>A</kbd> 自动开波 · <kbd>P</kbd> 暂停 · 点按空地建造 · 点按炮台升级</div>
   </div>
 </div>
 
@@ -475,6 +623,24 @@
 <script>
 (() => {
 'use strict';
+
+/* ═══════════════════════════════════════════════════════════
+   PERFORMANCE MODE —— 设置里的“优化性能”会把重特效整体降级：
+   · 关掉所有 canvas shadowBlur 发光（一处总闸，覆盖炮台/基地/怪物）
+   · 降低渲染分辨率上限
+   · 跳过动态环境粒子与路面流光、屏幕震动
+   ═══════════════════════════════════════════════════════════ */
+let PERF_MODE=false;
+(function(){
+  try{
+    const proto=CanvasRenderingContext2D.prototype;
+    const desc=Object.getOwnPropertyDescriptor(proto,'shadowBlur');
+    if(!desc||!desc.set) return;
+    Object.defineProperty(proto,'shadowBlur',{configurable:true,enumerable:desc.enumerable,
+      get(){ return desc.get.call(this); },
+      set(v){ desc.set.call(this,PERF_MODE?0:v); }});
+  }catch(_){}
+})();
 
 /* ═══════════════════════════════════════════════════════════
    MOD SYSTEM  —  drag .js files into the mod panel to load
@@ -709,7 +875,7 @@ const state = {
   waveState:'ready', spawnQueue:[], spawnTimer:0,
   wavePlan:null, waveTotal:0, waveSpawned:0, waveKilled:0, waveLeaked:0,
   autoWave:true, autoTimer:GAME_BALANCE.autoWaveDelay, time:0,
-  paused:false, gameOver:false, soundOn:false,
+  paused:false, gameOver:false, soundOn:true,
   message:'第 1 波将在 5 秒后开始，先布防。', shake:0,
   hoverCell:null, mouse:{x:0,y:0,inside:false}, last:performance.now(), audioCtx:null,
   gameSpeed:1, sfxLast:{}, baseFlash:0, towersRev:0,
@@ -729,6 +895,37 @@ const state = {
   // Base
   base:{ ...GAME_BALANCE.defaultBase },
 };
+
+/* ═══════════════════════════════════════════════════════════
+   SETTINGS —— 帧率显示 / 优化性能（手机默认开性能模式）
+   ═══════════════════════════════════════════════════════════ */
+const SETTINGS_KEY='starocean_td_settings_v2';
+const isCoarsePointer=()=>{ try{ return matchMedia('(pointer:coarse)').matches; }catch(_){ return innerWidth<=760; } };
+state.settings={ showFps:false, perf:isCoarsePointer() };
+
+function loadSettings(){
+  try{
+    const raw=localStorage.getItem(SETTINGS_KEY);
+    if(raw){
+      const o=JSON.parse(raw)||{};
+      if(typeof o.showFps==='boolean') state.settings.showFps=o.showFps;
+      if(typeof o.perf==='boolean') state.settings.perf=o.perf;
+      return;
+    }
+  }catch(_){}
+  state.settings.perf=isCoarsePointer();      // 首次进游戏：触屏设备默认开性能模式
+}
+function saveSettings(){
+  try{ localStorage.setItem(SETTINGS_KEY,JSON.stringify(state.settings)); }catch(_){}
+}
+function applySettings(refit=true){
+  PERF_MODE=!!state.settings.perf;
+  document.body.classList.toggle('perfMode',PERF_MODE);
+  const badge=document.getElementById('fpsBadge');
+  if(badge) badge.hidden=!state.settings.showFps;
+  if(refit){ try{ fitBoard(); invalidateBackground(); renderStatic(); }catch(_){} }
+}
+loadSettings();
 
 /* ═══════════════════════════════════════════════════════════
    HELPERS
@@ -873,6 +1070,80 @@ function sfx(kind='click'){
   else if(kind==='superLaser'){ tone(120,'sawtooth',.22,.13,-60); tone(440,'sine',.28,.08,300); tone(1200,'triangle',.18,.05,500); }
   else if(kind==='portal'){ tone(300,'sine',.26,.08,-240); tone(680,'sine',.22,.05,-520); tone(150,'triangle',.3,.06,60); }
   else tone(420,'sine',.05,.03,40);
+}
+
+
+/* ── 每种炮台的开火音色：全部用 WebAudio 现场合成，不依赖外部音频文件 ──
+   目标：闭眼也能听出是哪座塔在打（低频炮、嘶嘶冰、蜂鸣激光、闷响迫击炮、空间扭曲传送炮） */
+function _noiseBurst(ac,now,{dur=.09,gain=.05,type='lowpass',f0=1200,f1=400,q=1}){
+  const len=Math.max(1,Math.floor(ac.sampleRate*dur));
+  const buf=ac.createBuffer(1,len,ac.sampleRate);
+  const d=buf.getChannelData(0);
+  for(let i=0;i<len;i++){ d[i]=(Math.random()*2-1)*(1-i/len); }
+  const src=ac.createBufferSource(); src.buffer=buf;
+  const bq=ac.createBiquadFilter(); bq.type=type; bq.frequency.setValueAtTime(f0,now);
+  bq.frequency.exponentialRampToValueAtTime(Math.max(60,f1),now+dur); bq.Q.value=q;
+  const g=ac.createGain(); g.gain.setValueAtTime(.0001,now);
+  g.gain.exponentialRampToValueAtTime(gain,now+.006);
+  g.gain.exponentialRampToValueAtTime(.0001,now+dur);
+  src.connect(bq).connect(g).connect(ac.destination); src.start(now); src.stop(now+dur+.02);
+}
+function _tone2(ac,now,{f0=440,f1=220,type='sine',dur=.12,gain=.06,attack=.008,when=0}){
+  const t0=now+when;
+  const o=ac.createOscillator(), g=ac.createGain();
+  o.type=type; o.frequency.setValueAtTime(f0,t0);
+  if(f1&&f1!==f0) o.frequency.exponentialRampToValueAtTime(Math.max(20,f1),t0+dur);
+  g.gain.setValueAtTime(.0001,t0);
+  g.gain.exponentialRampToValueAtTime(gain,t0+attack);
+  g.gain.exponentialRampToValueAtTime(.0001,t0+dur);
+  o.connect(g).connect(ac.destination); o.start(t0); o.stop(t0+dur+.03);
+}
+function sfxShot(type='cannon'){
+  if(!state.soundOn)return; const ac=ensureAudio(); if(!ac)return;
+  const now=ac.currentTime, key='shot_'+type;
+  const gap=type==='superLaser'?.12:type==='mortar'?.09:.045;
+  const last=state.sfxLast[key]||-Infinity;
+  if(now-last<gap) return;         // 同型塔连发时轻微限流，避免叠成噪音
+  state.sfxLast[key]=now;
+  if(type==='cannon'){
+    // 短促的"嗵"：低频下坠 + 一点火药噪声
+    _tone2(ac,now,{f0:210,f1:64,type:'sine',dur:.13,gain:.085});
+    _tone2(ac,now,{f0:96,f1:52,type:'triangle',dur:.14,gain:.05});
+    _noiseBurst(ac,now,{dur:.06,gain:.05,type:'lowpass',f0:1400,f1:320});
+  }else if(type==='frost'){
+    // 冰晶"咝"：高频噪声 + 两颗上滑的细冰音
+    _noiseBurst(ac,now,{dur:.13,gain:.045,type:'highpass',f0:2600,f1:4600,q:.8});
+    _tone2(ac,now,{f0:1520,f1:2450,type:'sine',dur:.11,gain:.022});
+    _tone2(ac,now,{f0:2320,f1:3180,type:'sine',dur:.09,gain:.014,when:.02});
+  }else if(type==='laser'){
+    // 电容"啾"：锯齿快速下滑 + 高频方波点缀
+    _tone2(ac,now,{f0:1280,f1:360,type:'sawtooth',dur:.085,gain:.042});
+    _tone2(ac,now,{f0:2600,f1:720,type:'square',dur:.05,gain:.016});
+    _noiseBurst(ac,now,{dur:.05,gain:.018,type:'bandpass',f0:3200,f1:1600,q:2});
+  }else if(type==='mortar'){
+    // 迫击炮：闷雷式"咚"，尾巴带一点轰隆
+    _tone2(ac,now,{f0:132,f1:40,type:'sine',dur:.26,gain:.11});
+    _tone2(ac,now,{f0:62,f1:34,type:'triangle',dur:.3,gain:.06,when:.01});
+    _noiseBurst(ac,now,{dur:.16,gain:.06,type:'lowpass',f0:700,f1:140,q:1.2});
+    _tone2(ac,now,{f0:520,f1:900,type:'sine',dur:.07,gain:.012});
+  }else if(type==='portal'){
+    // 传送炮：空间扭曲的"呜——"，上下滑音 + 低频涌动
+    _tone2(ac,now,{f0:170,f1:520,type:'sine',dur:.16,gain:.055});
+    _tone2(ac,now,{f0:520,f1:95,type:'sine',dur:.22,gain:.05,when:.08});
+    _tone2(ac,now,{f0:46,f1:38,type:'triangle',dur:.3,gain:.05});
+    _noiseBurst(ac,now,{dur:.18,gain:.022,type:'bandpass',f0:900,f1:2200,q:3});
+  }else if(type==='superLaser'){
+    // 超级武器：充能啸叫 + 巨震
+    _tone2(ac,now,{f0:90,f1:52,type:'sawtooth',dur:.3,gain:.11});
+    _tone2(ac,now,{f0:420,f1:1800,type:'triangle',dur:.16,gain:.05,when:.02});
+    _tone2(ac,now,{f0:1800,f1:240,type:'sine',dur:.24,gain:.045,when:.16});
+    _noiseBurst(ac,now,{dur:.28,gain:.05,type:'lowpass',f0:2400,f1:200,q:.9});
+  }else if(type==='base'){
+    _tone2(ac,now,{f0:320,f1:150,type:'triangle',dur:.12,gain:.05});
+    _noiseBurst(ac,now,{dur:.06,gain:.028,type:'lowpass',f0:1100,f1:400});
+  }else{
+    _tone2(ac,now,{f0:520,f1:400,type:'triangle',dur:.06,gain:.04});
+  }
 }
 
 /* ═══════════════════════════════════════════════════════════
@@ -1189,6 +1460,7 @@ function syncAllEnemyPositions(){ for(const e of state.enemies) if(e.alive) sync
 
 const MAX_PARTICLES=300;
 function createParticles(x,y,count,color,power=1){
+  if(PERF_MODE) count=Math.max(1,Math.floor(count*.32));
   if(state.particles.length>MAX_PARTICLES) count=Math.max(0,Math.floor(count*.3));
   for(let i=0;i<count;i++){
     const a=Math.PI*2*i/count+Math.random()*.4;
@@ -1342,11 +1614,84 @@ function hasRunProgress(){
   return !!state.started || state.wave>1 || state.towers.length>0 || state.waveSpawned>0;
 }
 let pendingResume=null;   // {data,when,txt} 待玩家决定的滚动自动存档
+function drawStartMapThumb(){
+  const cv=document.getElementById('startMapThumb'); if(!cv) return;
+  const w=cv.clientWidth||136, h=cv.clientHeight||86;
+  const dpr=Math.min(2,window.devicePixelRatio||1);
+  if(cv.width!==Math.round(w*dpr)||cv.height!==Math.round(h*dpr)){ cv.width=Math.round(w*dpr); cv.height=Math.round(h*dpr); }
+  const c=cv.getContext('2d'); c.setTransform(dpr,0,0,dpr,0,0); c.clearRect(0,0,w,h);
+  const mp=currentMap(); const th=mp.theme||['#071522','#0f2a38','#174a56'];
+  const W=mp.gridW||GRID_W, H=mp.gridH||GRID_H;
+  const pad=7, s=Math.min((w-pad*2)/W,(h-pad*2)/H);
+  const ox=(w-s*W)/2, oy=(h-s*H)/2;
+
+  /* 底色：主题渐变 */
+  const g=c.createLinearGradient(0,0,w*.35,h);
+  g.addColorStop(0,th[0]); g.addColorStop(.55,th[1]); g.addColorStop(1,th[2]);
+  c.fillStyle=g; c.fillRect(0,0,w,h);
+
+  /* 中心氛围光 */
+  const rg=c.createRadialGradient(w*.46,h*.4,1,w*.5,h*.5,Math.max(w,h)*.8);
+  rg.addColorStop(0,'rgba(255,255,255,.055)'); rg.addColorStop(1,'rgba(0,0,0,.30)');
+  c.fillStyle=rg; c.fillRect(0,0,w,h);
+
+  /* 网格点阵 */
+  c.fillStyle='rgba(255,255,255,.07)';
+  for(let y=0;y<H;y++)for(let x=0;x<W;x++) c.fillRect(ox+x*s+s*.5-.5,oy+y*s+s*.5-.5,1,1);
+
+  const routes=mapRoutesOf(mp);
+  c.lineJoin='round'; c.lineCap='round';
+  const lw=Math.max(3,s*1.5);
+
+  /* 道路：暗底 + 真实路色 + 中心虚线 */
+  for(const rt of routes){
+    if(!rt||rt.length<2) continue;
+    const path=()=>{ c.beginPath(); rt.forEach(([x,y],i)=>{ const px=ox+(x+.5)*s, py=oy+(y+.5)*s; i?c.lineTo(px,py):c.moveTo(px,py); }); };
+    c.strokeStyle='rgba(0,0,0,.42)'; c.lineWidth=lw*1.2; path(); c.stroke();
+    c.strokeStyle=mp.roadFill||'rgba(90,110,120,.9)'; c.lineWidth=lw; path(); c.stroke();
+    c.strokeStyle='rgba(255,255,255,.16)'; c.lineWidth=Math.max(1,lw*.16);
+    c.setLineDash([Math.max(2,s*.34),Math.max(2,s*.3)]); path(); c.stroke(); c.setLineDash([]);
+  }
+
+  /* 出生点：入口三角 + 光点 */
+  routes.forEach((rt,ri)=>{
+    if(!rt||!rt.length) return;
+    const sx=ox+(rt[0][0]+.5)*s, sy=oy+(rt[0][1]+.5)*s;
+    const rad=Math.max(2.6,s*.5);
+    c.fillStyle='rgba(110,231,255,.22)'; c.beginPath(); c.arc(sx,sy,rad*1.9,0,Math.PI*2); c.fill();
+    c.fillStyle='#8fe8ff'; c.beginPath(); c.arc(sx,sy,rad*.72,0,Math.PI*2); c.fill();
+  });
+
+  /* 基地：六边形 + 中心光点 */
+  const last=routes[0]?routes[0][routes[0].length-1]:null;
+  if(last){
+    const bx=ox+(last[0]+.5)*s, by=oy+(last[1]+.5)*s, R=Math.max(4,s*.85);
+    c.save(); c.translate(bx,by);
+    c.fillStyle='rgba(255,206,110,.20)'; c.beginPath(); c.arc(0,0,R*1.8,0,Math.PI*2); c.fill();
+    c.beginPath();
+    for(let i=0;i<6;i++){ const a=i*Math.PI/3-Math.PI/6; i?c.lineTo(Math.cos(a)*R*.78,Math.sin(a)*R*.78):c.moveTo(Math.cos(a)*R*.78,Math.sin(a)*R*.78); }
+    c.closePath();
+    c.fillStyle='#241d12'; c.fill();
+    c.strokeStyle='rgba(255,206,110,.9)'; c.lineWidth=1.4; c.stroke();
+    c.fillStyle='#ffe4a8'; c.beginPath(); c.arc(0,0,R*.26,0,Math.PI*2); c.fill();
+    c.restore();
+  }
+
+  /* 内描边 */
+  c.strokeStyle='rgba(255,255,255,.07)'; c.lineWidth=1; c.strokeRect(.5,.5,w-1,h-1);
+}
+function refreshStartStats(){
+  const a=document.getElementById('ssMaps'),b=document.getElementById('ssTowers'),c=document.getElementById('ssEnemies');
+  if(a) a.textContent=String(MAPS.filter(m=>!m.__modId||state.activeMods.has(m.__modId)).length);
+  if(b) b.textContent=String(Object.keys(TOWER_TYPES).filter(k=>!TOWER_TYPES[k].__modId||state.activeMods.has(TOWER_TYPES[k].__modId)).length);
+  if(c) c.textContent=String(ENEMY_TYPES.length+BOSS_TYPES.length);
+}
 function refreshStartMap(){
   const m=currentMap();
   const n=document.getElementById('startMapName'), d=document.getElementById('startMapDesc');
   if(n) n.textContent=m.name;
   if(d) d.textContent=`${GRID_W}×${GRID_H} · ${routeCount()} 条路线 · ${m.bossName}`;
+  try{ drawStartMapThumb(); refreshStartStats(); }catch(_){}
 }
 function showStartScreen(){
   if(!startScreenEl) return;
@@ -1773,7 +2118,12 @@ document.getElementById('loadGameInput').addEventListener('change',e=>{
 /* Persist when the player leaves or hides the tab. */
 window.addEventListener('beforeunload',()=>{ writeAutoSave(); });
 window.addEventListener('pagehide',()=>{ writeAutoSave(); });
-document.addEventListener('visibilitychange',()=>{ if(document.visibilityState==='hidden') writeAutoSave(); });
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='hidden'){ writeAutoSave(); return; }
+  // 回到前台：尺寸可能已经变了，先重新测量，再强制重绘背景层
+  try{ fitBoard(); }catch(_){}
+  invalidateBackground();
+});
 setInterval(()=>{ if(state.autoSave&&!state.gameOver) writeAutoSave(); },30000);
 
 function effectiveStats(tower){
@@ -1962,7 +2312,7 @@ function addProjectile(tower,target,stats){
     bossMul:stats.bossMul||1,color:col,ownerId:tower.id,trail:[],isBase:false,
     teleport:!!TOWER_TYPES[tower.type]?.teleport});
   tower.cooldown=stats.cooldown||1; tower.flash=.12;
-  createParticles(from.x,from.y,6,`rgb(${col[0]} ${col[1]} ${col[2]})`,.5); sfx('shoot');
+  createParticles(from.x,from.y,6,`rgb(${col[0]} ${col[1]} ${col[2]})`,.5); sfxShot(tower.type);
 }
 
 function addBaseProjectile(target){
@@ -1971,7 +2321,7 @@ function addBaseProjectile(target){
   state.projectiles.push({id:uid(),type:'base',x:bpos.x,y:bpos.y,tx:target.x,ty:target.y,
     speed:10*state.board.cell,damage:bst.damage,slow:0,splashCells:.75,pierce:0,armorPen:.2,
     critChance:.1,critMul:1.7,goldMul:1,bossMul:1.2,color:col,ownerId:'base',trail:[],isBase:true});
-  sfx('shoot');
+  sfxShot('base');
 }
 
 /* Strongest slow wins; bosses resist part of it. */
@@ -2432,6 +2782,7 @@ const MAX_RENDER_PIXELS=3.2e6;   // 画布像素预算：超过就自动降采�
 function renderDPR(w,h){
   const d=window.devicePixelRatio||1;
   if(!w||!h) return Math.min(d,2);
+  if(PERF_MODE) return Math.max(1,Math.min(d,1.15,Math.sqrt(2.2e6/(w*h))));
   return Math.max(1,Math.min(d,2,Math.sqrt(MAX_RENDER_PIXELS/(w*h))));
 }
 
@@ -2450,7 +2801,8 @@ function fitBoard(){
   // Fixed reference cell size — always computed against the game's original 12x9
   // grid, regardless of the actual map's gridW/gridH. Custom maps never shrink
   // cells to fit; oversized maps scroll via a camera + minimap instead.
-  const cell=clamp(Math.floor(Math.min(vw/12,vh/9)),38,76);
+  const smallView=(isCoarsePointer()||window.innerWidth<=760);
+  const cell=clamp(Math.floor(Math.min(vw/12,vh/9)),smallView?29:38,76);
   const bw=cell*GRID_W,bh=cell*GRID_H;
   const camX=Math.max(0,bw-vw), camY=Math.max(0,bh-vh);
   state.camera.needsCam=camX>0||camY>0;
@@ -3233,15 +3585,26 @@ function bgKey(){
   return [currentMap().id,b.x,b.y,b.cell,canvas.width,canvas.height,state.towersRev].join('|');
 }
 function drawBackgroundCached(){
-  const w=canvas.clientWidth,h=canvas.clientHeight,dpr=renderDPR(w,h);
-  const key=bgKey();
-  if(bgCache.key===key) return;          // 只有地图/镜头/尺寸变化时才重绘背景层
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  // 页面被切到后台 / 布局塌缩时宽高会变成 0，这时绝不能把 2×2 的空白缓存当成有效背景，
+  // 否则回到前台后 key 又对上了旧值，背景层会永久空白（只有炮台和怪在动）。
+  if(!(w>2)||!(h>2)){ bgCache.key=''; return; }
+  const dpr=renderDPR(w,h);
   const cw=Math.max(2,Math.floor(w*dpr)), ch=Math.max(2,Math.floor(h*dpr));
+  // key 用真实后备缓冲尺寸，而不是 canvas.width，避免尺寸变化后 key 仍然命中
+  const key=[currentMap().id,state.board.x,state.board.y,state.board.cell,cw,ch,state.towersRev].join('|');
+  const sized=bgCanvas.width===cw&&bgCanvas.height===ch&&canvas.width===cw&&canvas.height===ch;
+  if(bgCache.key===key&&sized) return;
   if(bgCanvas.width!==cw||bgCanvas.height!==ch){ bgCanvas.width=cw; bgCanvas.height=ch; }
+  if(canvas.width!==cw||canvas.height!==ch){
+    canvas.width=cw; canvas.height=ch;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
   const c=bgCtx;
   c.setTransform(dpr,0,0,dpr,0,0);
   c.clearRect(0,0,w,h);
-  drawBackground(c,w,h);
+  try{ drawBackground(c,w,h); }
+  catch(err){ bgCache.key=''; return; }
   bgCache.key=key;
 }
 
@@ -4694,7 +5057,11 @@ wheelItemsEl.addEventListener('click',e=>{
 });
 wheelItemsEl.addEventListener('pointerover',e=>{ const b=e.target.closest('[data-build]'); if(b) setWheelPeek(b.dataset.build); });
 wheelItemsEl.addEventListener('pointerout',e=>{ const b=e.target.closest('[data-build]'); if(b) setWheelPeek(null); });
-wheelDiscEl.addEventListener('click',e=>{ e.stopPropagation(); });   // 点盘面空白不会误关轮盘
+wheelDiscEl.addEventListener('click',e=>{
+  e.stopPropagation(); e.preventDefault();
+  if(wheelGhostClick())return;
+  closeBuildWheel();                       // 点盘面空白 = 取消建造
+});
 wheelDiscEl.addEventListener('pointerdown',e=>{ e.stopPropagation(); });
 wheelCloseEl.addEventListener('click',e=>{
   e.stopPropagation(); e.preventDefault();
@@ -4864,12 +5231,12 @@ function drawAmbient(){
 
 function render(){
   const w=canvas.clientWidth,h=canvas.clientHeight;
-  const ox=state.shake>0?(Math.random()-.5)*state.shake*2:0;
-  const oy=state.shake>0?(Math.random()-.5)*state.shake*2:0;
+  const ox=(!PERF_MODE&&state.shake>0)?(Math.random()-.5)*state.shake*2:0;
+  const oy=(!PERF_MODE&&state.shake>0)?(Math.random()-.5)*state.shake*2:0;
   ctx.save(); ctx.clearRect(0,0,w,h); ctx.translate(ox,oy);
   drawBackgroundCached();
-  drawAmbient();
-  drawPathFlow();
+  if(!PERF_MODE) drawAmbient();
+  if(!PERF_MODE) drawPathFlow();
   drawBase();
   drawTunnels();
   drawWheelAnchor();
@@ -5120,7 +5487,33 @@ function stepCameraMomentum(dt){
   if(Math.abs(c.vx)<20) c.vx=0;
   if(Math.abs(c.vy)<20) c.vy=0;
 }
-function loop(now){ const dt=Math.min((now-state.last)/1000,.033); state.last=now; update(dt*state.gameSpeed); stepCameraMomentum(dt); render(); requestAnimationFrame(loop); }
+/* ── 帧率统计：即时帧率 + 最近约 5 秒的平均帧 ── */
+const _fps={t0:0,frames:0,last:0,samples:[],inst:0,avg:0,paint:0};
+function fpsTick(now){
+  const f=_fps;
+  if(!f.t0){ f.t0=now; f.last=now; return; }
+  f.frames++;
+  const span=now-f.t0;
+  if(span>=420){
+    f.inst=Math.round(f.frames*1000/span);
+    f.frames=0; f.t0=now;
+    f.samples.push(f.inst);
+    if(f.samples.length>12) f.samples.shift();
+    f.avg=Math.round(f.samples.reduce((a,b)=>a+b,0)/f.samples.length);
+  }
+  f.last=now;
+  if(state.settings.showFps && now-f.paint>200){
+    f.paint=now;
+    const el=document.getElementById('fpsBadge'), n=document.getElementById('fpsNow'), a=document.getElementById('fpsAvg');
+    if(el&&n&&a){
+      n.textContent=String(f.inst||0);
+      a.textContent='均 '+(f.avg||f.inst||0);
+      el.classList.toggle('warn',(f.inst||60)<50&&(f.inst||60)>=35);
+      el.classList.toggle('bad',(f.inst||60)<35);
+    }
+  }
+}
+function loop(now){ const dt=Math.min((now-state.last)/1000,.033); state.last=now; update(dt*state.gameSpeed); stepCameraMomentum(dt); fpsTick(now); render(); requestAnimationFrame(loop); }
 
 /* ═══════════════════════════════════════════════════════════
    STATIC UI
@@ -5199,6 +5592,7 @@ function renderStatic(){
   document.getElementById('pauseBtn').textContent=(state.paused&&state.overlayMode!=='resume'&&state.started)?'继续':'暂停';
   document.getElementById('speedBtn').textContent=`倍速 ×${state.gameSpeed}`;
   document.getElementById('soundBtn').textContent=`音效：${state.soundOn?'开':'关'}`;
+  document.getElementById('soundBtn').dataset.snd=state.soundOn?'on':'off';
   renderWavePreview();
   updateWavePanel();
   updateAutoSaveUI();
@@ -5265,7 +5659,7 @@ function renderStatic(){
    ═══════════════════════════════════════════════════════════ */
 function renderOverlay(payload=null){
   const mode=state.overlayMode;
-  const titles={tech:'科技树',tower:'炮台升级',tunnel:'⛏ 地道封堵',saves:'🗂 历史存档',mods:'🧩 模组管理',base:'🏰 基地升级',codex:'📖 怪物图鉴',resume:'继续上次进度',towers:'🛡 炮台图鉴',maps:'🗺 选择地图'};
+  const titles={tech:'科技树',tower:'炮台升级',tunnel:'⛏ 地道封堵',saves:'🗂 历史存档',mods:'🧩 模组管理',base:'🏰 基地升级',codex:'📖 怪物图鉴',resume:'继续上次进度',towers:'🛡 炮台图鉴',maps:'🗺 选择地图',settings:'⚙ 设置'};
   const tn=state.overlayMode==='tunnel'?(state.tunnels.find(x=>x.id===payload)||null):null;
   overlayTitle.textContent=titles[mode]||'信息';
   overlaySub.textContent=
@@ -5279,7 +5673,35 @@ function renderOverlay(payload=null){
     mode==='towers'?'建造方式：点按地图空地弹出半圆盘，选炮台即可建造':
     mode==='maps'?`共 ${MAPS.filter(m=>!m.__modId||state.activeMods.has(m.__modId)).length} 张战场 · 每张图路线与 Boss 不同`:
     mode==='resume'?'检测到本机自动存档':
+    mode==='settings'?'帧率与性能 · 设置只影响本机显示，不改动存档':
     '';
+
+  if(mode==='settings'){
+    const on=k=>state.settings[k]?'on':'';
+    overlayBody.innerHTML=`
+      <div class="setList">
+        <div class="setRow ${on('showFps')}" data-set="showFps" role="switch" aria-checked="${!!state.settings.showFps}">
+          <div class="srMain"><b>显示帧率</b><small>在画面右下角实时显示当前 FPS 与最近约 5 秒的平均帧，方便判断卡不卡。</small></div>
+          <span class="setSwitch"></span>
+        </div>
+        <div class="setRow ${on('perf')}" data-set="perf" role="switch" aria-checked="${!!state.settings.perf}">
+          <div class="srMain"><b>优化性能</b><small>关闭发光阴影、动态环境粒子、路面流光和屏幕震动，并降低渲染分辨率。低端手机、发热掉帧时建议开启。</small></div>
+          <span class="setSwitch"></span>
+        </div>
+      </div>
+      <div class="setHint">手机和平板默认开启「优化性能」，帧率会明显更稳；想要更漂亮的画面可以关掉。</div>
+      <div class="setNote">提示：帧率数值只在本机统计，不会写入存档或云端。</div>`;
+    overlayBody.querySelectorAll('[data-set]').forEach(row=>{
+      row.addEventListener('click',()=>{
+        const key=row.dataset.set;
+        state.settings[key]=!state.settings[key];
+        row.classList.toggle('on',state.settings[key]);
+        row.setAttribute('aria-checked',String(!!state.settings[key]));
+        saveSettings(); applySettings(); sfx('click');
+      });
+    });
+    return;
+  }
 
   if(mode==='saves'){
     const list=readSaveHistory();
@@ -5853,6 +6275,26 @@ function selectTowerAtCell(gx,gy){
   if(gx===lc[0]&&gy===lc[1]){ state.selectedTowerId=null; openOverlay('base'); renderStatic(); return true; }
   return false;
 }
+/* 触屏专用：手指点偏一点也能选中炮台 / 基地（半径按像素给，手机上更宽容） */
+function selectTowerNear(x,y,rad){
+  const b=state.board;
+  let best=null,bestD=Infinity;
+  for(const t of state.towers){
+    const size=TOWER_TYPES[t.type]?.size===2?2:1;
+    for(let cx=t.x;cx<t.x+size;cx++)for(let cy=t.y;cy<t.y+size;cy++){
+      const d=Math.hypot(x-(b.x+(cx+.5)*b.cell),y-(b.y+(cy+.5)*b.cell));
+      if(d<rad&&d<bestD){ best=t; bestD=d; }
+    }
+  }
+  if(best){ state.selectedTowerId=best.id; openOverlay('tower',best.id); renderStatic(); return true; }
+  const lc=mapRoutesOf(currentMap())[0].slice(-1)[0];
+  if(lc){
+    const bd=Math.hypot(x-(b.x+(lc[0]+.5)*b.cell),y-(b.y+(lc[1]+.5)*b.cell));
+    if(bd<rad){ state.selectedTowerId=null; openOverlay('base'); renderStatic(); return true; }
+  }
+  return false;
+}
+
 /* 建造炮台：typeKey 由半圆建造盘传入（不再依赖右侧预选塔种）。
    返回 true 表示建造成功，轮盘据此决定是否收起。 */
 function placeTower(gx,gy,typeKey=state.selectedTowerType){
@@ -5900,6 +6342,80 @@ document.getElementById('speedBtn').onclick=()=>{
 };
 document.getElementById('soundBtn').onclick=()=>{state.soundOn=!state.soundOn;if(state.soundOn)ensureAudio();sfx('click');renderStatic();};
 document.getElementById('resetBtn').onclick=()=>{ resetGame(state.stageId); showStartScreen(); };
+
+/* ═══════════════════════════════════════════════════════════
+   SETTINGS BUTTON · FULLSCREEN · HUD DOCKING
+   ═══════════════════════════════════════════════════════════ */
+document.getElementById('settingsBtn').onclick=()=>{ sfx('click'); openOverlay('settings'); };
+
+const fsBtn=document.getElementById('fullscreenBtn');
+const rotateHintEl=document.getElementById('rotateHint');
+let _rotateDismissed=false;
+
+function isFullscreen(){ return !!(document.fullscreenElement||document.webkitFullscreenElement||document.msFullscreenElement); }
+function syncFullscreenBtn(){
+  const on=isFullscreen();
+  if(fsBtn){ fsBtn.textContent=on?'⤢ 退出':'⛶ 全屏'; fsBtn.classList.toggle('primary',on); }
+  document.body.classList.toggle('isFullscreen',on);
+  const rh=document.getElementById('rhFullBtn'); if(rh) rh.textContent=on?'退出全屏':'全屏并锁定横屏';
+}
+async function toggleFullscreen(){
+  try{
+    if(isFullscreen()){
+      const ex=document.exitFullscreen||document.webkitExitFullscreen||document.msExitFullscreen;
+      if(ex) await ex.call(document);
+    }else{
+      const el=document.documentElement;
+      const req=el.requestFullscreen||el.webkitRequestFullscreen||el.msRequestFullscreen;
+      if(!req){ setMsg('当前浏览器不支持全屏，可以把页面「添加到主屏幕」后再打开。'); return; }
+      await req.call(el,{navigationUI:'hide'});
+      // 手机全屏后尝试锁定横屏（iOS 不支持，失败就算了，不影响游戏）
+      try{ if(screen.orientation&&typeof screen.orientation.lock==='function') await screen.orientation.lock('landscape'); }catch(_){}
+    }
+  }catch(err){
+    setMsg('全屏切换失败：'+(err&&err.message?err.message:'浏览器不允许')+'。');
+  }
+  syncFullscreenBtn();
+  setTimeout(()=>{ try{ fitBoard(); }catch(_){} }, 220);
+  setTimeout(()=>{ try{ fitBoard(); }catch(_){} }, 620);
+}
+fsBtn.onclick=()=>{ sfx('click'); toggleFullscreen(); };
+document.addEventListener('fullscreenchange',()=>{ syncFullscreenBtn(); setTimeout(()=>{ try{ fitBoard(); }catch(_){} },120); });
+document.addEventListener('webkitfullscreenchange',()=>{ syncFullscreenBtn(); setTimeout(()=>{ try{ fitBoard(); }catch(_){} },120); });
+
+/* 竖屏提示：只对触屏 + 竖屏出现，可一键全屏横屏，也可以先竖屏玩 */
+function maybeShowRotateHint(){
+  if(!rotateHintEl) return;
+  const portrait=matchMedia('(orientation:portrait)').matches;
+  const show=portrait&&isCoarsePointer()&&!_rotateDismissed;
+  rotateHintEl.classList.toggle('show',show);
+}
+document.getElementById('rhFullBtn').onclick=()=>{ sfx('click'); toggleFullscreen(); };
+document.getElementById('rhSkipBtn').onclick=()=>{ sfx('click'); _rotateDismissed=true; rotateHintEl.classList.remove('show'); };
+addEventListener('orientationchange',()=>setTimeout(maybeShowRotateHint,240));
+addEventListener('resize',()=>{ maybeShowRotateHint(); });
+
+/* HUD 停靠：触屏把顶部状态栏移到画布外面，让整块画布都能点，
+   解决“点地图总被顶部状态栏吃掉”的问题；桌面端保持原来的浮层样式。 */
+function dockHud(){
+  const card=document.getElementById('stageCard');
+  const box=document.getElementById('canvasBox');
+  const hud=document.getElementById('hud');
+  if(!card||!box||!hud) return;
+  const wantDock=isCoarsePointer()||innerWidth<=760;
+  const docked=hud.parentElement===card;
+  if(wantDock&&!docked){
+    card.classList.add('hudDock');
+    card.insertBefore(hud,card.firstChild);
+  }else if(!wantDock&&docked){
+    card.classList.remove('hudDock');
+    box.insertBefore(hud,box.firstChild);
+  }
+  try{ fitBoard(); }catch(_){}
+}
+dockHud();
+maybeShowRotateHint();
+syncFullscreenBtn();
 document.getElementById('startGameBtn').onclick=()=>{
   sfx('click');
   if(pendingResume){ const p=pendingResume; pendingResume=null; state.resumePending=false; applySave(p.data); return; }
@@ -5989,7 +6505,8 @@ window.addEventListener('keydown',e=>{
 let boardDragging=false, boardDragMoved=false, boardDragStart={x:0,y:0,camX:0,camY:0};
 let pointerStart=null, lastPan={x:0,y:0,t:0}, dragVel={x:0,y:0};
 const TAP_MOVE_PX=12, TAP_MAX_MS=650;
-const TOUCH_MOVE_PX=20, TOUCH_MAX_MS=1000;   // 触屏手指会抖、点按也更慢
+const TOUCH_MOVE_PX=24, TOUCH_MAX_MS=1200;   // 触屏手指会抖、点按也更慢
+let _tapHandledAt=0, _tapHandledPos=null;   // 触屏点击已在 pointerup 处理，原生 click 用来去重
 
 let _suppressCanvasClickUntil=0;   // 拖动结束瞬间的一次性点击屏蔽（只挡紧随其后的那一次）
 let _wheelArmUntil=0;              // 建造盘刚弹出时，挡掉没有独立按下的幽灵点击
@@ -6033,6 +6550,8 @@ function handleTap(clientX,clientY,touch){
   const gx=Math.floor(bx/state.board.cell),gy=Math.floor(by/state.board.cell);
   if(gx<0||gy<0||gx>=GRID_W||gy>=GRID_H)return;
   if(selectTowerAtCell(gx,gy)) return;          // 已有炮台 / 基地终点
+  // 触屏：点偏半格也算选中，避免“明明点到炮台却没反应”
+  if(touch&&selectTowerNear(x,y,state.board.cell*.72)) return;
   if(pathSet().has(`${gx},${gy}`)){ setMsg('这里是敌人路线，无法建造。'); return; }
   openBuildWheel(gx,gy);                        // 空地 → 半圆建造盘
 }
@@ -6075,23 +6594,32 @@ canvas.addEventListener('pointerup',e=>{
   boardDragging=false;
   const moved=boardDragMoved;
   const elapsed=performance.now()-(pointerStart?pointerStart.t:0);
+  const wasTouch=pointerStart?(pointerStart.type!=='mouse'):(e.pointerType!=='mouse');
   if(moved&&state.camera.needsCam){
     const sp=Math.hypot(dragVel.x,dragVel.y);
     if(sp>240){ state.camera.vx=clamp(dragVel.x,-1500,1500); state.camera.vy=clamp(dragVel.y,-1500,1500); }
   }
   boardDragMoved=false; pointerStart=null; dragVel={x:0,y:0};
-  // 真正的点击交给原生 click 处理。只有"确实拖动过地图"才屏蔽紧随其后的那一次
-  // click（浏览器松手补发的），窗口只有 140ms，之后立刻恢复正常点击。
-  if(moved&&state.camera.needsCam) _suppressCanvasClickUntil=performance.now()+140;
+  // 确实拖动过地图：只屏蔽紧随其后的那一次原生 click
+  if(moved&&state.camera.needsCam){ _suppressCanvasClickUntil=performance.now()+200; return; }
+  /* 触屏：不再等原生 click。手机浏览器在滚动容器里经常吞掉 click，
+     手指稍微一动就不派发，于是“点了没反应”。这里直接在抬手时判定点击。 */
+  if(wasTouch&&e.pointerType!=='mouse'&&elapsed<TOUCH_MAX_MS&&state.overlayMode==='none'){
+    _tapHandledAt=performance.now(); _tapHandledPos={x:e.clientX,y:e.clientY};
+    _dbgClicks.total++; _dbgClicks.reached++;
+    handleTap(e.clientX,e.clientY,true);
+  }
 });
 
-/* 触屏/鼠标统一走 click：不再依赖 pointerdown→pointerup 的时长，
-   手指按住超过 1 秒再抬起也能正常建造。 */
+/* 鼠标仍然走原生 click；触屏点击已在 pointerup 处理，这里去重，避免一次点击执行两遍 */
 canvas.addEventListener('click',e=>{
-  _dbgClicks.total++;
-  if(performance.now()<_suppressCanvasClickUntil){ _suppressCanvasClickUntil=0; _dbgClicks.blocked='suppress'; return; }
+  const now=performance.now();
+  if(now-_tapHandledAt<700&&_tapHandledPos&&Math.hypot(e.clientX-_tapHandledPos.x,e.clientY-_tapHandledPos.y)<48){
+    _dbgClicks.blocked='dedupe'; return;
+  }
+  if(now<_suppressCanvasClickUntil){ _suppressCanvasClickUntil=0; _dbgClicks.blocked='suppress'; return; }
   if(state.overlayMode!=='none'){ _dbgClicks.blocked='overlay'; return; }
-  _dbgClicks.reached++;
+  _dbgClicks.total++; _dbgClicks.reached++;
   handleTap(e.clientX,e.clientY,e.pointerType!=='mouse');
 });
 
@@ -6171,7 +6699,7 @@ MOD_API = {
   get state(){ return state; },
   writeAutoSave, readAutoSave, applySave, normalizeCodex, scheduleAutoSave,
   utils:{ uid, clamp, dist, cellCenter, towerCenterPx, towerFootprint, createParticles,
-    floatingText, sfx, makeTower, makeEnemy, currentMap, pathPoints, basePosition, rotateTowards,
+    floatingText, sfx, sfxShot, makeTower, makeEnemy, currentMap, pathPoints, basePosition, rotateTowards,
     getPathData, pointAtDistance, syncEnemyPosition, aliveEnemies, damageEnemy, applySlow,
     effectiveStats, baseEffectiveStats, towerUpgradeCost, towerSellValue, buildWave, previewWave },
   refreshUI(){ invalidateBackground(); renderStatic(); },
@@ -6231,6 +6759,7 @@ window.__tdDbg={
   center(gx,gy){ const b=canvas.getBoundingClientRect();
     return [b.left+state.board.x+(gx+.5)*state.board.cell, b.top+state.board.y+(gy+.5)*state.board.cell]; },
   closeOverlay(){ closeOverlay(); },
+  closeWheel(){ closeBuildWheel(); },
   startWave(){ startWave(); },
   nuke(){ for(const e of state.enemies){ if(e.alive) damageEnemy(e,99999,false); } },
   clicks(){ return {total:_dbgClicks.total,reached:_dbgClicks.reached,blocked:_dbgClicks.blocked}; },
@@ -6239,6 +6768,8 @@ window.__tdDbg={
 
 /* ── INIT ── */
 applyMapGrid();
+applySettings(false);   // 读设置：性能模式 / 帧率显示
+dockHud();
 fitBoard();
 renderStatic();
 if(__editorMapId){
