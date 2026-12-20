@@ -908,7 +908,7 @@ const state = {
   camera:{ x:0,y:0,needsCam:false,vx:0,vy:0 },
   buildCell:null,     // [gx,gy] while the build wheel is open
   wheelPeek:null,     // 轮盘上正指着的炮种（用于 2×2 占位预览）
-  tunnels:[], tunnelRepairs:0, portals:[], lockBeams:[],
+  tunnels:[], tunnelRepairs:0, tunnelDigCooldown:0, portals:[], lockBeams:[],
   miniMap:{ x:null,y:null,w:(window.innerWidth<=760?152:230),h:(window.innerWidth<=760?112:160) }, // x/y null = not yet placed (auto-position on first show)
   overlayMode:'none',
   activeMods: new Set(),
@@ -1325,8 +1325,11 @@ function buildWave(wave){
   if(wave%8===0){
     for(let r=0;r<rc;r++){
       if(state.tunnels.some(t=>t.route===r)) continue;
+      // 该路线还有上一只掘地兽在场（没挖完/没自毁）时不再派新的，避免一条路冒出两个洞
+      if(state.enemies.some(e=>e.alive&&e.typeId==='digger'&&e.route===r)) continue;
       const at=clamp(Math.floor(entries.length*(.30+r*.12)),1,entries.length);
-      entries.splice(at,0,{ typeId:'digger', boss:false, bossType:null, digger:true, route:r, delay:1.1+r*.18 });
+      // 各路错开 ~7 秒出发，洞口一个个出现，不会一次蹦出好几个
+      entries.splice(at,0,{ typeId:'digger', boss:false, bossType:null, digger:true, route:r, delay:1.1+r*7 });
     }
   }
   const counts={};
@@ -1434,6 +1437,14 @@ function updateDigger(enemy,erd,dt){
 
   /* ① 已经在洞里：在地下挖，画面里看不到它，一直挖到出口 */
   if(enemy.burrowed){
+    /* ①-a 排到队尾的掘地兽先躲进土里等着（画面上不出现“站着不动的无敌怪”） */
+    if(enemy._waitInGround){
+      if(state.tunnels.some(t=>t.route===route)){ enemy.burrowed=false; enemy._waitInGround=false; killEnemy(enemy,{silent:true}); return; }
+      const busy0=state.tunnels.some(t=>t.status==='digging') || state.time<(state.tunnelDigCooldown||0);
+      if(busy0) return;
+      startDigAtEntry(enemy,route,pxAt);
+      return;
+    }
     const t=state.tunnels.find(x=>x.id===enemy._tunnelRef);
     if(!t){ enemy.burrowed=false; killEnemy(enemy,{silent:true}); return; }
     enemy.d=Math.min(t.exitD, (enemy.d||0)+Math.max(1.1,enemy.speed*.85)*dt);
@@ -1447,7 +1458,8 @@ function updateDigger(enemy,erd,dt){
       showBanner('⛏ 地道贯通 · 敌人开始抄近路');
       setMsg(`⛏ 地道已贯通！点入口/出口封堵（${tunnelRepairCost()} 金币）。`);
       enemy.burrowed=false; enemy._tunnelRef=null; enemy._digged=false;
-      killEnemy(enemy,{silent:false});     // 挖完自毁
+      state.tunnelDigCooldown=state.time+6;   // 下一条地道 6 秒后才开始挖
+      killEnemy(enemy,{silent:true});      // 挖完自毁（不结算金币奖励）
     }
     return;
   }
@@ -1460,7 +1472,9 @@ function updateDigger(enemy,erd,dt){
 
   /* ③ 规划洞口：先在地面走到入口，再钻下去 */
   if(!enemy._digPlan){
-    if(state.tunnels.some(t=>t.route===route)){ enemy._digged=true; return; }
+    const dupTunnel=state.tunnels.some(t=>t.route===route);
+    const dupDigger=state.enemies.some(o=>o!==enemy&&o.alive&&o.typeId==='digger'&&o.route===route&&(o._digPlan||o.burrowed));
+    if(dupTunnel||dupDigger){ enemy._digged=true; return; }   // 这条路线已经有人在挖/已有洞
     const entryD=erd.len*(.14+Math.random()*.16);
     const minExit=entryD+3.2, maxExit=erd.len-5;
     if(maxExit<=minExit+1){ enemy._digged=true; return; }   // 路线太短，挖不了
@@ -1468,10 +1482,27 @@ function updateDigger(enemy,erd,dt){
   }
   if((enemy.d||0)<enemy._digPlan.entryD-1e-4) return;
 
-  const t={ id:uid(), route, entryD:enemy._digPlan.entryD, exitD:enemy._digPlan.exitD,
-            status:'digging', bornAt:state.time };
+  /* 一次只挖一条洞：洞口是一个接一个出现的，不会同一瞬间冒出好几个。
+     排队期间掘地兽就停在洞口等着。 */
+  const busy=state.tunnels.some(t=>t.status==='digging') || state.time<(state.tunnelDigCooldown||0);
+  if(busy){
+    /* 排队：先钻到土里等着，轮到它时才在路上冒出洞口 */
+    enemy.d=enemy._digPlan.entryD;
+    enemy.burrowed=true; enemy._waitInGround=true;
+    return;
+  }
+  if(state.tunnels.some(t=>t.route===route)){ enemy._digged=true; return; }  // 等待期间本路已经挖好
+  startDigAtEntry(enemy,route,pxAt);
+}
+
+/* 在入口位置真正开一个洞（同一时刻只有一条洞在挖） */
+function startDigAtEntry(enemy,route,pxAt){
+  const plan=enemy._digPlan;
+  if(!plan) { enemy.burrowed=false; killEnemy(enemy,{silent:true}); return; }
+  const t={ id:uid(), route, entryD:plan.entryD, exitD:plan.exitD, status:'digging', bornAt:state.time };
   state.tunnels.push(t);
   enemy._tunnelRef=t.id;
+  enemy._waitInGround=false;
   enemy.burrowed=true;                 // 钻进洞里：不再出现在路面上
   enemy.d=t.entryD;
   const ep=pxAt(t.entryD);
@@ -1692,7 +1723,7 @@ function resetGame(stageId=state.stageId){
     shake:0,hoverCell:null,overlayMode:'none',priorityTargetId:null,
     camera:{x:0,y:0,needsCam:false,vx:0,vy:0},
     buildCell:null,
-    tunnels:[], tunnelRepairs:0, lockBeams:[], waveElapsed:0,
+    tunnels:[], tunnelRepairs:0, tunnelDigCooldown:0, lockBeams:[], waveElapsed:0,
     runKills:{}, econ:{ t:0, lastGold:GAME_BALANCE.startingGold, series:[] },
     base:{...GAME_BALANCE.defaultBase},
     _uiCache:{gold:null,hp:null,skillPoints:null,wave:null,enemyCount:null,waveTag:null},
@@ -2160,7 +2191,22 @@ function applySave(data){
   state.towers=towers;
   state.enemies=[]; state.projectiles=[]; state.particles=[]; state.texts=[];
   state.tunnelRepairs=Math.max(0,data.tunnelRepairs|0);
-  state.tunnels=Array.isArray(data.tunnels)?data.tunnels.filter(t=>t&&Number.isFinite(t.entryD)&&Number.isFinite(t.exitD)).map(t=>({id:uid(),route:clamp(t.route|0,0,routeCount()-1),entryD:t.entryD,exitD:t.exitD,status:t.status==='open'?'open':'digging',bornAt:Number(t.bornAt)||0})):[];
+  state.tunnels=(()=>{
+    if(!Array.isArray(data.tunnels)) return [];
+    const seen=new Set();
+    const list=[];
+    for(const t of data.tunnels){
+      if(!t||!Number.isFinite(t.entryD)||!Number.isFinite(t.exitD)) continue;
+      const route=clamp(t.route|0,0,routeCount()-1);
+      if(seen.has(route)) continue;             // 一条路线只保留一条地道
+      seen.add(route);
+      list.push({id:uid(),route,entryD:t.entryD,exitD:t.exitD,
+        status:'open',                            // 存档里没有鼹鼠本体，半挖的洞直接算贯通
+        bornAt:Number(t.bornAt)||0});
+    }
+    return list;
+  })();
+  state.tunnelDigCooldown=0;
   state.waveState='ready'; state.spawnQueue=[]; state.spawnTimer=0;
   state.wavePlan=null; state.waveTotal=0; state.waveSpawned=0; state.waveKilled=0; state.waveLeaked=0;
   state.gameOver=false; state.paused=false; state.priorityTargetId=null; state.selectedTowerId=null;
@@ -2626,7 +2672,13 @@ function applyHit(enemy,proj,hx,hy){
 
 function killEnemy(enemy,opts={}){
   if(!enemy.alive)return; enemy.alive=false;
+  enemy._waitInGround=false;
   if(state.priorityTargetId===enemy.id) state.priorityTargetId=null;
+  if(opts.silent){                       // 掘地兽自毁 / 清场：无奖励、无特效，只记进度
+    state.waveKilled++;
+    callHook('onEnemyDie',enemy);
+    return;
+  }
   const owner=opts.ownerId?state.towers.find(t=>t.id===opts.ownerId):null;
   if(owner) owner.kills=(owner.kills||0)+1;
   const eco=1+(state.skills.eco||0)*.15+(state.skills.ultimate2||0)*.05+(state.skills.omega||0)*.02;
@@ -2836,6 +2888,7 @@ function update(dt){
       }
     }
     enemy.d+=enemy.speed*enemy.slow*(enemy.rage?1.25:1)*dt;
+    if(enemy.typeId==='digger'&&enemy.d>=erd.len){ killEnemy(enemy,{silent:true}); continue; }
     if(enemy.d>=erd.len){
       const dmg=Math.max(1,Math.round(enemy.baseDamage||10));
       state.base.hp=Math.max(0,state.base.hp-dmg);
@@ -5745,7 +5798,7 @@ function fpsTick(now){
 }
 function loop(now){ const dt=Math.min((now-state.last)/1000,.033); state.last=now;
   update(dt*state.gameSpeed); econTick(dt); stepCameraMomentum(dt); fpsTick(now); render();
-  refreshChartOverlay(); requestAnimationFrame(loop); }
+  refreshChartOverlay(); refreshTunnelOverlay(); requestAnimationFrame(loop); }
 
 /* ═══════════════════════════════════════════════════════════
    STATIC UI
@@ -5952,6 +6005,14 @@ function chartOverlayHTML(kind){
         <div class="killList">${rows||'<div class="muted" style="padding:14px 4px">本局还没击杀任何敌人。</div>'}</div>
       </div>
     </div>`;
+}
+
+/* 地道面板打开时，挖掘中→贯通要立刻反映出来（不用玩家关掉再点） */
+function refreshTunnelOverlay(){
+  if(state.overlayMode!=='tunnel') return;
+  const t=state.tunnels.find(x=>x.id===state._tunnelId);
+  if(!t){ closeOverlay(); return; }
+  if(t.status!==state._tunnelOpen) renderOverlay(t.id);
 }
 
 let _chartRefreshAt=0;
@@ -6222,6 +6283,7 @@ function renderOverlay(payload=null){
 
   if(mode==='tunnel'){
     if(!tn){ closeOverlay(); return; }
+    state._tunnelOpen=tn.status; state._tunnelId=tn.id;   // 供面板状态实时刷新
     const cost=tunnelRepairCost();
     const p=pointAtDistance(tn.entryD,tn.route), q=pointAtDistance(tn.exitD,tn.route);
     overlayBody.innerHTML=`
@@ -7260,6 +7322,15 @@ window.__tdDbg={
   begin(){ beginRun(); state.paused=false; return state.paused; },
   kills(){ return JSON.parse(JSON.stringify(state.runKills||{})); },
   give(gold=0,sp=0){ state.gold+=gold; state.skillPoints+=sp; renderStatic(); return {gold:state.gold,sp:state.skillPoints}; },
+  setWave(n){ state.wave=Math.max(1,n|0); state.waveState='ready'; state.autoTimer=0; return state.wave; },
+  tunnels(){ return state.tunnels.map(t=>({route:t.route,status:t.status,entry:+t.entryD.toFixed(1),exit:+t.exitD.toFixed(1)})); },
+  diggers(){ return state.enemies.filter(e=>e.typeId==='digger').map(e=>({d:+(e.d||0).toFixed(1),route:e.route,burrowed:!!e.burrowed,plan:e._digPlan?{e:+e._digPlan.entryD.toFixed(1),x:+e._digPlan.exitD.toFixed(1)}:null,digged:!!e._digged})); },
+  routes(){ return routeCount(); },
+  holePx(){ const cell=state.board.cell; return state.tunnels.map(t=>{
+    const e=pointAtDistance(t.entryD,t.route), x=pointAtDistance(t.exitD,t.route);
+    const ep=pathPointToPx(e.x,e.y), xp=pathPointToPx(x.x,x.y);
+    return {route:t.route,cell,cellEntry:[+(e.x-.5).toFixed(1),+(e.y-.5).toFixed(1)],cellExit:[+(x.x-.5).toFixed(1),+(x.y-.5).toFixed(1)],entryPx:[Math.round(ep.x),Math.round(ep.y)],exitPx:[Math.round(xp.x),Math.round(xp.y)]};
+  }); },
   econ(){ const e=state.econ||{}; return {n:(e.series||[]).length,last:(e.series||[]).slice(-3)}; },
   forceIn(sec){ if(state.waveState!=='spawning') startWave(); state.waveElapsed=Math.max(0,GAME_BALANCE.waveForceNext-(sec==null?.2:sec)); return {wave:state.wave,elapsed:state.waveElapsed}; },
   spawnBoss(id){ const bt=BOSS_TYPES.find(x=>x.id===(id||'warlord'))||getBossType(state.wave); const e=makeEnemy(state.wave,true,0,bt); state.enemies.push(e); return {name:e.name,route:e.route}; },
